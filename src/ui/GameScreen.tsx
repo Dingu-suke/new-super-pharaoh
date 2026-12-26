@@ -1,0 +1,63 @@
+import { useEffect, useRef, useState } from 'react'
+import { INITIAL_HUD, type Callbacks } from '../game/GameScene.ts'
+import { listenKeyboard } from '../game/controls.ts'
+import { isMuted, setMuted, startMusic } from '../game/sound.ts'
+import { startGame } from '../game/start.ts'
+import { BOSS_HP, LETTERS } from '../shared/level.ts'
+import { TouchLayer } from './TouchLayer.tsx'
+
+type Props = Omit<Callbacks, 'onHud'> & { onQuit: () => void }
+
+export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
+  const stage = useRef<HTMLDivElement>(null)
+  const music = useRef<ReturnType<typeof startMusic>>(null)
+  const [hud, setHud] = useState(INITIAL_HUD)
+  const [mute, setMute] = useState(isMuted)
+
+  useEffect(() => {
+    const stopKeyboard = listenKeyboard()
+    music.current = startMusic()
+    const stopGame = startGame(stage.current!, { onHud: setHud, onClear, onGameOver })
+    return () => {
+      stopGame()
+      music.current?.stop()
+      stopKeyboard()
+    }
+  }, [onClear, onGameOver])
+
+  const inBoss = hud.bossHp !== null
+  useEffect(() => { if (inBoss) music.current?.toBoss() }, [inBoss])
+
+  const seconds = Math.floor(hud.remainingMs / 100) / 10
+  const canThrow = inBoss && (hud.carrying || hud.phps > 0)
+
+  return (
+    <main className="play">
+      <div className="stage">
+        <div className="canvas" ref={stage} />
+        <div className="hud">
+          <span className="letters" aria-label={`集めた文字 ${hud.letters}`}>
+            {LETTERS.map(({ char }) => <i key={char} className={hud.letters.includes(char) ? 'on' : ''}>{char}</i>)}
+            {hud.phps > 0 && <b aria-label={`PHP ${hud.phps}個`}>php×{hud.phps}</b>}
+          </span>
+          <span className={seconds < 10 ? 'time danger' : 'time'}>{seconds.toFixed(1)}</span>
+          <span className="tools">
+            <button onClick={(e) => { setMuted(!mute); setMute(!mute); e.currentTarget.blur() }}>
+              {mute ? '音なし' : '音あり'}
+            </button>
+            <button onClick={onQuit}>やめる</button>
+          </span>
+        </div>
+        {hud.bossHp !== null && (
+          <div className="boss" aria-label={`ひさじゅ 残り ${hud.bossHp}`}>
+            ひさじゅ
+            {Array.from({ length: BOSS_HP }, (_, i) => <i key={i} className={i < hud.bossHp! ? 'on' : ''} />)}
+          </div>
+        )}
+        {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
+        {canThrow && <p className="key-hint">E キーで投げる</p>}
+      </div>
+      <TouchLayer canThrow={canThrow} />
+    </main>
+  )
+}
