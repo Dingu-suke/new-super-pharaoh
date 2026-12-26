@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { ARENA_COL, BOSS_HP, GROUND_ROW, SAKURA_HP, STUN_MS, TILE, VIM_HEAL } from '../shared/level.ts'
+import { ARENA_COL, BOSS_HP, DAMAGE, GROUND_ROW, SAKURA_HP, STUN_MS, TILE, VIM_HEAL } from '../shared/level.ts'
 import { DOT, makeBubble } from './art/draw.ts'
 import { BOSS_HEAD } from './art/people.ts'
 import { play } from './sound.ts'
@@ -226,11 +226,11 @@ export class Boss {
     play('heal')
   }
 
-  /** 倒したら true */
-  hit(now: number, damage: number, cry: string) {
-    this.hp = Math.max(0, this.hp - damage)
+  /** 倒したら true。飛んでいる Vim も消せるのは VS Code だけ */
+  hit(now: number, item: keyof typeof DAMAGE) {
+    this.hp = Math.max(0, this.hp - DAMAGE[item])
     this.hitAt = now
-    this.vims.clear(true, true)
+    if (item === 'vscode' || this.hp <= 0) this.vims.clear(true, true)
     if (this.hp <= 0) {
       this.down = true
       this.stunMs = 0
@@ -239,7 +239,7 @@ export class Boss {
       return true
     }
     play('bossHit')
-    this.say(cry)
+    this.say(item === 'php' ? 'php...' : 'E37!')
     this.state = 'wait'
     this.timer = 1300
     return false

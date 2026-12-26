@@ -316,7 +316,10 @@ export class GameScene extends Phaser.Scene {
     physics.add.overlap(this.player, this.boss.items, (_, item) => {
       this.pickUpItem(item as Sprite)
     })
-    physics.add.overlap(this.throws, this.boss.vims, (_, vim) => (vim as Sprite).destroy())
+    physics.add.overlap(this.throws, this.boss.vims, (thrown, vim) => {
+      // プログラミング言語の PHP では、エディタの Vim を消せない
+      if ((thrown as Sprite).texture.key !== 'php') (vim as Sprite).destroy()
+    })
     physics.add.overlap(this.boss.sprite, this.throws, (_, thrown) => {
       const { x, y, texture } = thrown as Sprite
       ;(thrown as Sprite).destroy()
@@ -942,7 +945,7 @@ export class GameScene extends Phaser.Scene {
     if (this.finished) return
     this.burst('spark', x, y, 16)
     this.cameras.main.shake(220, 0.016)
-    if (this.boss.hit(this.now, DAMAGE[item], item === 'php' ? 'php...' : 'E37!')) this.clear()
+    if (this.boss.hit(this.now, item)) this.clear()
     else {
       if (item === 'php') this.boss.stun(this.held)
       this.freeze(90)
