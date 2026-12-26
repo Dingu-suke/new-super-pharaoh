@@ -595,7 +595,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.hachiDone && before < 1200 && this.hachiMs >= 1200) this.popup((HACHI_COL + 0.3) * TILE, GROUND_Y - 220, 'ワン?')
     if (!this.hachiDone && this.hachiMs >= HACHI_WAIT_MS) {
       this.hachiDone = true
-      this.secret('待ち合わせ成立')
+      this.secret('hachi', '待ち合わせ成立')
       play('bark')
     }
 
@@ -609,7 +609,7 @@ export class GameScene extends Phaser.Scene {
     if (green && !this.under && this.crossing === 'none' && col >= CROSSING.from && col < CROSSING.from + 1) this.crossing = 'ok'
     if (this.crossing === 'ok' && col > CROSSING.to + 1) {
       this.crossing = 'done'
-      this.secret('青信号で横断')
+      this.secret('crossings', '青信号で横断')
       play('letter')
     }
   }
@@ -634,8 +634,8 @@ export class GameScene extends Phaser.Scene {
     play('heal')
   }
 
-  private secret(message: string) {
-    this.stats.secrets++
+  private secret(kind: 'hachi' | 'crossings', message: string) {
+    this.stats[kind]++
     this.popup(this.player.x, this.player.y - 120, message, '#7dffa8')
     this.burst('spark', this.player.x, this.player.y - 40, 10)
   }

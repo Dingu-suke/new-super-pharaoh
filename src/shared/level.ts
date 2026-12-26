@@ -144,9 +144,6 @@ export const LETTERS = [
 /** キックボードはこの回数踏むと壊れる(無限かせぎ防止) */
 export const BOARD_STOMPS = 12
 
-/** 小ネタの数(ハチ公前で待ち合わせ / 青信号で横断) */
-export const SECRETS = 2
-
 /** 落下時の復帰位置 */
 export const CHECKPOINTS = [2, 18, 23, 52, 67, 75, 96, 103, 123, 130, 146, 152]
 
