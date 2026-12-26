@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  CHECKPOINTS, COINS, CROSSING, ENEMIES, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, ROWS, SUBWAY, isGap, signalAt,
+} from '../src/shared/level.ts'
+import { emptyStats, parseKi, parseName, parseStats, playedMs, scoreOf } from '../src/shared/score.ts'
+
+const base = { ...emptyStats(), remainingMs: 40_560 }
+const combos = [5, 2, 1, 0, 0, 0, 0, 0]
+
+test('点数は残り時間とボーナスの合計', () => {
+  const s = scoreOf({ ...base, combos, coins: 10, letters: 1, secrets: 1 })
+  assert.deepEqual([s.time, s.bonus, s.total], [4056, 500 + 400 + 300 + 200 + 200 + 500, 6156])
+  assert.equal(scoreOf({ ...base, letters: 6 }).bonus, 1200 + 2000)
+})
+
+test('残り時間の倍率', () => {
+  const rate = (remainingMs: number) => scoreOf({ ...base, remainingMs }).multiplier?.rate ?? 1
+  assert.deepEqual([1, 999].map(rate), [2, 2])
+  assert.deepEqual([1000, 9999, 10_000, 10_099, 10_100].map(rate), [1, 1, 1.5, 1.5, 1])
+  assert.deepEqual([33_300, 33_399, 33_400].map(rate), [1.3, 1.3, 1])
+  assert.equal(scoreOf({ ...base, combos, remainingMs: 500 }).total, (50 + 1200) * 2)
+})
+
+test('ありえない成績は拒否', () => {
+  assert.ok(parseStats({ ...base, combos }))
+  for (const bad of [
+    { combos: [1] }, { combos: [0, 1, 0, 0, 0, 0, 0, 0] }, { combos: [999, 0, 0, 0, 0, 0, 0, 0] },
+    { combos: 'x' }, { combos: [1.5, 0, 0, 0, 0, 0, 0, 0] }, { coins: 9999 }, { letters: 7 }, { secrets: 3 },
+    { hits: 99 }, { softs: 2 }, { remainingMs: 0 }, { remainingMs: 90_000 }, { remainingMs: -1 }, { coins: '1' },
+  ]) assert.equal(parseStats({ ...base, ...bad }), null, JSON.stringify(bad))
+  assert.equal(parseStats(null), null)
+})
+
+test('ダメージと買い物の増減は、遊んだ時間に数えない', () => {
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, hits: 2 }), 54_000)
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1 }), 65_000)
+})
+
+test('名前と期', () => {
+  assert.equal(parseName('  ファラオ '), 'ファラオ')
+  assert.equal(parseName('   '), null)
+  assert.equal(parseName('あ'.repeat(13)), null)
+  assert.equal(parseKi(80), 80)
+  assert.equal(parseKi(null), null)
+  assert.equal(parseKi(0), undefined)
+  assert.equal(parseKi('80'), undefined)
+})
+
+test('敵と復帰位置には床がある', () => {
+  for (const e of ENEMIES.filter((e) => e.kind !== 'crow')) {
+    const floor = e.row === GROUND_ROW
+      ? !isGap(e.col) && !OBSTACLES.some((r) => r.col === e.col)
+      : PLATFORMS.some((p) => p.row === e.row && e.col >= p.col && e.col < p.col + p.width)
+    assert.ok(floor, JSON.stringify(e))
+  }
+  for (const col of CHECKPOINTS) assert.ok(!isGap(col) && !OBSTACLES.some((r) => r.col === col), `${col}`)
+})
+
+test('文字は6つで RUNTEQ、信号は赤から始まり赤→青→赤', () => {
+  assert.equal(LETTERS.map((l) => l.char).join(''), 'RUNTEQ')
+  assert.deepEqual([0, 4499, 4500, 7999, 8000].map((t) => signalAt(t).green), [false, false, true, true, false])
+})
+
+test('シブチカは交差点の手前から入り、渡った先に出る', () => {
+  assert.ok(SUBWAY.enter < CROSSING.from && SUBWAY.exit > CROSSING.to + 1)
+  for (const col of [SUBWAY.enter, SUBWAY.exit].map(Math.floor)) assert.ok(!isGap(col) && col > SUBWAY.from && col < SUBWAY.to)
+  for (const c of COINS.filter((c) => c.row >= ROWS)) {
+    assert.ok(c.col > SUBWAY.from && c.col < SUBWAY.to && c.row > SUBWAY.ceilingRow && c.row < SUBWAY.groundRow, JSON.stringify(c))
+  }
+})
+
+test('カラスは穴を飛び越える軌道の邪魔をしない', () => {
+  for (const { col } of ENEMIES.filter((e) => e.kind === 'crow')) {
+    for (let near = col - 4; near <= col + 4; near++) assert.ok(!isGap(near), `${col}`)
+  }
+})
