@@ -121,7 +121,9 @@ function playStep(song: Song, step: number, at: number, length: number) {
     // 次の音まで伸ばす。長くても8分音符3つぶん
     let hold = 1
     while (hold < 3 && beat + hold < 8 && !melody[beat + hold]) hold++
-    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * 0.95, muffled ? 0.06 : 0.02)
+    // 同じ音が続くときは短く切る。「テッ・ク」の詰まる感じになる
+    const cut = melody[beat + 1] === note ? 0.55 : 0.95
+    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * cut, muffled ? 0.06 : 0.02)
   }
 
   if (beat % 4 === 0) tone('triangle', 150, 45, at, 0.09, muffled ? 0.07 : 0.12)
