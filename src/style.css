@@ -223,6 +223,7 @@ tr.me { background: var(--orange); color: var(--ink); }
   }
 }
 @media (max-width: 640px) {
+  th, td { padding-inline: 4px; }
   h1 { font-size: 40px; }
   .menu, .window { padding: 16px 12px 18px; }
   .letters i { padding: 2px; }
