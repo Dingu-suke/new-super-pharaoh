@@ -173,6 +173,9 @@ export class GameScene extends Phaser.Scene {
   private cameraX = 0
   private hudTimer = 0
   private finished = false
+  private paused = false
+  /** 一時停止中は進まない時計(ミリ秒) */
+  private now = 0
 
   constructor(callbacks: Callbacks, startInArena = false) {
     super('game')
@@ -324,8 +327,19 @@ export class GameScene extends Phaser.Scene {
 
   // ---- 毎フレーム ----
 
-  update(now: number, rawDelta: number) {
+  setPaused(paused: boolean) {
+    this.paused = paused
+    if (!paused && this.scene?.isPaused()) this.scene.resume()
+  }
+
+  update(_: number, rawDelta: number) {
+    if (this.paused) {
+      this.scene.pause()
+      return
+    }
     const delta = Math.min(rawDelta, 100)
+    this.now += delta
+    const { now } = this
     if (this.freezeMs > 0) {
       this.freezeMs -= delta
       if (this.freezeMs <= 0) this.physics.world.resume()
@@ -535,7 +549,7 @@ export class GameScene extends Phaser.Scene {
     this.player.setVelocityY(boosted ? -high : -low)
     this.boost = boosted ? 0 : high - low
     if (boosted) consume('jump')
-    this.stompedAt = this.time.now
+    this.stompedAt = this.now
     this.bouncing = true
     this.diving = false
   }
@@ -649,7 +663,7 @@ export class GameScene extends Phaser.Scene {
   private touchTaxi(taxi: Sprite) {
     // 当たるのは、赤信号で走っている車だけ
     if (this.finished || taxi.getData('harmless')) return
-    const now = this.time.now
+    const now = this.now
     const player = this.player.body as Body
     if (player.velocity.y > 60 && player.bottom - (taxi.body as Body).top < 48) {
       // 屋根で大ジャンプ
@@ -662,7 +676,7 @@ export class GameScene extends Phaser.Scene {
   /** 触れるか踏むたびに、写真に写り込む。触れ続けている間は1回と数える */
   private photobomb() {
     if (this.finished) return
-    const now = this.time.now
+    const now = this.now
     if (now - this.photoTouchedAt > PHOTO_INTERVAL_MS) {
       const scored = this.stats.photos < PHOTO_MAX
       if (scored) this.stats.photos++
@@ -766,7 +780,7 @@ export class GameScene extends Phaser.Scene {
 
   private touchEnemy(enemy: Enemy) {
     if (this.finished) return
-    const now = this.time.now
+    const now = this.now
     const player = this.player.body as Body
     const body = enemy.sprite.body as Body
     const falling = player.velocity.y > 60 && player.bottom - body.top < 44
@@ -853,7 +867,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 当たったら true。落下だけは、無敵やシュークリームでも防げない */
   private hurt(fell = false) {
-    const now = this.time.now
+    const now = this.now
     if (this.finished || (!fell && (this.isSafe(now) || this.invincibleMs > 0))) return false
     if (this.guarded && !fell) {
       this.guarded = false
@@ -928,7 +942,7 @@ export class GameScene extends Phaser.Scene {
     if (this.finished) return
     this.burst('spark', x, y, 16)
     this.cameras.main.shake(220, 0.016)
-    if (this.boss.hit(this.time.now, DAMAGE[item], item === 'php' ? 'php...' : 'E37!')) this.clear()
+    if (this.boss.hit(this.now, DAMAGE[item], item === 'php' ? 'php...' : 'E37!')) this.clear()
     else {
       if (item === 'php') this.boss.stun(this.held)
       this.freeze(90)

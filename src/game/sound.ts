@@ -140,8 +140,9 @@ export function startMusic() {
   let speed = 1
   let step = firstStep(song)
   let next = 0
+  let paused = false
   const timer = setInterval(() => {
-    if (!ctx || document.hidden || ctx.state !== 'running') return
+    if (!ctx || paused || document.hidden || ctx.state !== 'running') return
     if (next < ctx.currentTime) next = ctx.currentTime + 0.05
     const length = 15 / song.tempo / speed
     while (next < ctx.currentTime + 0.2) {
@@ -151,6 +152,7 @@ export function startMusic() {
   }, 60)
   return {
     stop: () => clearInterval(timer),
+    setPaused: (value: boolean) => { paused = value },
     change: (name: keyof typeof SONGS, rush = 1) => {
       speed = rush
       if (song === SONGS[name]) return

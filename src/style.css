@@ -115,7 +115,7 @@ h2 { font-size: 32px; font-weight: 400; line-height: 1.2; color: var(--yellow); 
 .error { color: #ffb4a8; }
 
 /* 確認のモーダル */
-dialog.window { width: min(calc(100% - 32px), 480px); margin: auto; color: inherit; text-align: center; }
+dialog.window { width: min(calc(100% - 32px), 480px); margin: auto; color: inherit; text-align: center; text-shadow: none; }
 dialog.window:not([open]) { display: none; }
 dialog.window::backdrop { background: #0a0e20cc; }
 dialog.window h2 { font-size: 24px; }
@@ -205,7 +205,7 @@ tr.me { background: var(--orange); color: var(--ink); }
 .time { font-size: 48px; line-height: 1; }
 .time.danger { color: var(--yellow); }
 .tools { justify-self: end; display: flex; gap: 10px; pointer-events: auto; }
-.tools button { white-space: nowrap; min-height: 40px; padding: 2px 10px; border-width: 2px; }
+.tools > button { white-space: nowrap; min-height: 40px; padding: 2px 10px; border-width: 2px; }
 .boss { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); inset-inline: 0; display: flex; justify-content: center; align-items: center; gap: 6px; }
 .boss i { width: 32px; height: 12px; border: 2px solid var(--ink); background: #0008; }
 .boss i.on { background: #24a148; }
@@ -233,7 +233,7 @@ tr.me { background: var(--orange); color: var(--ink); }
     .boss { top: auto; bottom: 4px; }
     .time { font-size: 32px; }
     .tools { gap: 6px; }
-    .tools button { padding: 0 4px; }
+    .tools > button { padding: 0 4px; }
     .guide { bottom: 24%; }
     .touch .throw { top: 62%; }
   }

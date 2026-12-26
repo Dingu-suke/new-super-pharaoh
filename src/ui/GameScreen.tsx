@@ -4,6 +4,7 @@ import { listenKeyboard } from '../game/controls.ts'
 import { isMuted, setMuted, startMusic } from '../game/sound.ts'
 import { startGame } from '../game/start.ts'
 import { BOSS_HP, LETTERS, SUBWAY } from '../shared/level.ts'
+import { Controls } from './Controls.tsx'
 import { TouchLayer } from './TouchLayer.tsx'
 
 const THROW_NAMES = { vscode: 'VS Code', vim: 'Vim', php: 'php' }
@@ -14,18 +15,25 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const music = useRef<ReturnType<typeof startMusic>>(null)
   const [hud, setHud] = useState(INITIAL_HUD)
+  const game = useRef<ReturnType<typeof startGame>>(null)
+  /** 操作ガイドを開いている間は、時間も敵も曲も止める */
+  const [paused, setPaused] = useState(false)
   const [mute, setMute] = useState(isMuted)
 
   useEffect(() => {
-    const stopKeyboard = listenKeyboard()
     music.current = startMusic()
-    const stopGame = startGame(stage.current!, { onHud: setHud, onClear, onGameOver })
+    game.current = startGame(stage.current!, { onHud: setHud, onClear, onGameOver })
     return () => {
-      stopGame()
+      game.current?.stop()
       music.current?.stop()
-      stopKeyboard()
     }
   }, [onClear, onGameOver])
+
+  useEffect(() => {
+    game.current?.setPaused(paused)
+    music.current?.setPaused(paused)
+    if (!paused) return listenKeyboard()
+  }, [paused])
 
   const inBoss = hud.bossHp !== null
   // ひさじゅの体力が減るほど曲も速くなる
@@ -53,6 +61,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
             <button onClick={(e) => { setMuted(!mute); setMute(!mute); e.currentTarget.blur() }}>
               {mute ? '音なし' : '音あり'}
             </button>
+            <Controls onToggle={setPaused} />
             <button onClick={onQuit}>やめる</button>
           </span>
         </div>

@@ -10,20 +10,27 @@ const size = (el: HTMLElement) => ({
 })
 
 export function startGame(parent: HTMLElement, callbacks: Callbacks) {
+  const scene = createScene(callbacks)
   let stop = () => {}
   let cancelled = false
   void loadGameFont().catch(() => {}).then(() => {
-    if (!cancelled) stop = launch(parent, callbacks)
+    if (!cancelled) stop = launch(parent, scene)
   })
-  return () => {
-    cancelled = true
-    stop()
+  return {
+    stop: () => {
+      cancelled = true
+      stop()
+    },
+    setPaused: (paused: boolean) => scene.setPaused(paused),
   }
 }
 
-function launch(parent: HTMLElement, callbacks: Callbacks) {
+function createScene(callbacks: Callbacks) {
   const startInArena = import.meta.env.DEV && new URLSearchParams(location.search).has('boss')
-  const scene = new GameScene(callbacks, startInArena)
+  return new GameScene(callbacks, startInArena)
+}
+
+function launch(parent: HTMLElement, scene: GameScene) {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
