@@ -70,8 +70,7 @@ test('シブチカは交差点の手前から入り、渡った先に出る', ()
   }
 })
 
-test('カラスは穴を飛び越える軌道の邪魔をしない', () => {
-  for (const { col } of ENEMIES.filter((e) => e.kind === 'crow')) {
-    for (let near = col - 4; near <= col + 4; near++) assert.ok(!isGap(near), `${col}`)
-  }
+test('カラスは、地上からのジャンプで届かない上空を飛ぶ', () => {
+  // ジャンプの頂点で、頭の位置は地面からおよそ 5.6 タイル
+  for (const { row } of ENEMIES.filter((e) => e.kind === 'crow')) assert.ok(GROUND_ROW - row > 6.5, `${row}`)
 })

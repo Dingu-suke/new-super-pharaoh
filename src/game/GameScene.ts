@@ -623,7 +623,7 @@ export class GameScene extends Phaser.Scene {
       }
       body.setVelocityX(enemy.dir * (enemy.mode === 'slide' ? BOARD_SPEED : ENEMY_SPEED[kind]))
       if (enemy.mode === 'slide') continue
-      if (kind === 'crow') body.setVelocityY((home.y + Math.sin(this.elapsedMs / 480 + home.x) * 46 - sprite.y) * 6)
+      if (kind === 'crow') body.setVelocityY((home.y + Math.sin(this.elapsedMs / 480 + home.x) * 20 - sprite.y) * 6)
       sprite.setFlipX(enemy.dir === 1).setTexture(`${kind}${Math.floor(now / (kind === 'crow' ? 110 : 160)) % 2}`)
     }
   }

@@ -87,7 +87,8 @@ export const ENEMIES: { kind: EnemyKind; row: number; col: number }[] = [
   ...on('bug', 7, [107]),
   ...on('bug', 4, [65, 83, 112, 122, 140]),
   ...on('rider', GROUND_ROW, [12, 57, 78, 105, 133, 154]),
-  ...on('crow', 6, [51, 79, 91, 118, 137, 161]),
+  // 地上からのジャンプでは届かない高さ
+  ...on('crow', 2, [51, 74, 96, 116, 132, 161]),
 ]
 
 const coinRow = (row: number, from: number, count: number) =>
