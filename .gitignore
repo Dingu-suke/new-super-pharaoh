@@ -5,3 +5,7 @@ dist
 .env*
 .DS_Store
 .claude/settings.local.json
+*.log
+# 顔写真は公開しない
+src/assets/characters/*.png
+src/assets/characters/*.webp
