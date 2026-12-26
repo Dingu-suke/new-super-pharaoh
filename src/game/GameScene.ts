@@ -1,0 +1,884 @@
+import Phaser from 'phaser'
+import {
+  ARENA_COL, BOARD_STOMPS, BOSS_HP, CHECKPOINTS, COINS, COLS, CROSSING, DAMAGE, ENEMIES, GROUND_ROW, HACHI_COL, HACHI_WAIT_MS,
+  HIT_PENALTY_MS, LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type EnemyKind,
+} from '../shared/level.ts'
+import { ONE_UP, emptyStats, type Stats } from '../shared/score.ts'
+import { Boss } from './Boss.ts'
+import { Crowd, PhotoGroup } from './Crowd.ts'
+import { DOT, makeText } from './art/draw.ts'
+import { TILES, createItems } from './art/items.ts'
+import { PLAYER_HEAD, RUN_FRAMES, createFace, createPeople } from './art/people.ts'
+import { Scenery } from './art/scenery.ts'
+import { faceImages } from './characters.ts'
+import { consume, controls, isBuffered } from './controls.ts'
+import { play, playCombo } from './sound.ts'
+
+export type Hud = {
+  remainingMs: number
+  place: string
+  letters: string
+  bossHp: number | null
+  /** 投げられる VS Code を持っているか */
+  carrying: boolean
+  /** 持っている PHP の数 */
+  phps: number
+}
+export type Callbacks = {
+  onHud: (hud: Hud) => void
+  onClear: (stats: Stats) => void
+  onGameOver: () => void
+}
+
+export const VIEW_HEIGHT = ROWS * TILE
+export const VIEW_MIN = 1024
+export const VIEW_MAX = 1664
+
+const GROUND_Y = GROUND_ROW * TILE
+const ARENA_X = ARENA_COL * TILE
+const WORLD_WIDTH = COLS * TILE
+
+// 操作感に関わる数値。速度は px/秒、加速度は px/秒²
+const WALK_SPEED = 420
+const DASH_SPEED = 560
+/** 走り続けてダッシュになるまで */
+const DASH_AFTER_MS = 650
+const ACCEL = { ground: 3800, turn: 7000, stop: 4600, air: 3000 }
+const JUMP_SPEED = 1140
+const FALL_EXTRA_GRAVITY = 800
+const DIVE_SPEED = 1300
+/** 人混みの中での速さの割合 */
+const CROWD_SLOW = 0.5
+const COYOTE_MS = 90
+const INVINCIBLE_MS = 1500
+
+const ENEMY_SPEED: Record<EnemyKind, number> = { bug: 85, rider: 130, crow: 70 }
+const BOARD_SPEED = 780
+const ACTIVATE_DISTANCE = 1100
+/** 初期位置から左右に動く範囲 */
+const ROAM_DISTANCE = 2 * TILE
+const TAXI_SPEED = 430
+const TAXI_INTERVAL_MS = 1500
+
+type Body = Phaser.Physics.Arcade.Body
+type Sprite = Phaser.Physics.Arcade.Sprite
+type Enemy = {
+  sprite: Sprite
+  kind: EnemyKind
+  /** board: 止まったキックボード / slide: 滑っているキックボード */
+  mode: 'walk' | 'board' | 'slide'
+  dir: 1 | -1
+  home: { x: number; y: number }
+  active: boolean
+  /** 蹴った直後の板が自分に当たらない時間 */
+  safeUntil: number
+  stomps: number
+  kills: number
+}
+
+export const INITIAL_HUD: Hud = {
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, carrying: false, phps: 0,
+}
+
+/** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
+const PHP_INTERVAL_MS = 900
+
+/** 絵の大きさに関係なく、ワールド座標で当たり判定を指定 */
+const setHitbox = (sprite: Sprite, width: number, height: number) =>
+  sprite.body!.setSize(width / sprite.scaleX, height / sprite.scaleY)
+
+export class GameScene extends Phaser.Scene {
+  private callbacks: Callbacks
+  private startInArena: boolean
+  private layer!: Phaser.Tilemaps.TilemapLayer
+  private scenery!: Scenery
+
+  private player!: Sprite
+  private bodyView!: Phaser.GameObjects.Image
+  private headView!: Phaser.GameObjects.Image
+  private carryView!: Phaser.GameObjects.Image
+  private hint!: Phaser.GameObjects.Image
+  private facing: 1 | -1 = 1
+  private groundedAt = -Infinity
+  private wasGrounded = true
+  private hurtAt = -Infinity
+  private stompedAt = -Infinity
+  private thrownAt = -Infinity
+  private runMs = 0
+  private runDistance = 0
+  private diving = false
+  private trailTimer = 0
+  private chain = 0
+  private carrying = false
+  private phps = 0
+  private inArena = false
+  /** シブチカを通行中 */
+  private under = false
+  private crowd!: Crowd
+  private photo!: PhotoGroup
+  private furthestX = 0
+
+  private enemies: Enemy[] = []
+  private enemyGroup!: Phaser.Physics.Arcade.Group
+  private taxis!: Phaser.Physics.Arcade.Group
+  private taxiTimer = 0
+  private throws!: Phaser.Physics.Arcade.Group
+  private boss!: Boss
+
+  private stats = emptyStats()
+  private letters = ''
+  /** 開始からの時間。ダメージで減る残り時間とは別 */
+  private elapsedMs = 0
+  private hachiMs = 0
+  private hachiDone = false
+  private shoppingMs = 0
+  private crossing: 'none' | 'ok' | 'done' = 'none'
+  private freezeMs = 0
+  private cameraX = 0
+  private hudTimer = 0
+  private finished = false
+
+  constructor(callbacks: Callbacks, startInArena = false) {
+    super('game')
+    this.callbacks = callbacks
+    this.startInArena = startInArena
+  }
+
+  preload() {
+    for (const [key, url] of Object.entries(faceImages)) if (url) this.load.image(`photo-${key}`, url)
+  }
+
+  create() {
+    for (const key of Object.keys(faceImages)) {
+      if (this.textures.exists(`photo-${key}`)) createFace(this, key, this.textures.get(`photo-${key}`).getSourceImage() as HTMLImageElement)
+    }
+    createPeople(this)
+    createItems(this)
+    // ドット絵と同じ解像度で描画し、画面いっぱいに拡大
+    this.cameras.main.setOrigin(0).setZoom(1 / DOT)
+    this.scenery = new Scenery(this, VIEW_MAX)
+    this.createTiles()
+    this.createPlayer()
+    this.crowd = new Crowd(this)
+    this.photo = new PhotoGroup(this)
+    this.createEnemies()
+    this.boss = new Boss(this)
+    this.createCollisions()
+    this.hint = this.add.image(ARENA_X + 9.5 * TILE, 250, makeText(this, 'VS Codeを拾ってぶつけろ')).setScale(DOT).setVisible(false)
+    this.popup(this.player.x + 60, GROUND_Y - 170, 'ピッ')
+    play('gate')
+  }
+
+  // ---- 準備 ----
+
+  private createTiles() {
+    const data: number[][] = Array.from({ length: ROWS * 2 }, (_, row) =>
+      Array.from({ length: COLS }, (_, col) => {
+        if (row >= ROWS) return this.subwayTile(col, row)
+        if (row < GROUND_ROW || isGap(col)) return -1
+        if (col >= ARENA_COL) return row > GROUND_ROW ? TILES.officeUnder : TILES.office
+        if (row > GROUND_ROW) return TILES.under
+        return col >= CROSSING.from && col <= CROSSING.to ? TILES.crossing : TILES.pavement
+      }),
+    )
+    for (const p of PLATFORMS) {
+      for (let i = 0; i < p.width; i++) data[p.row][p.col + i] = p.kind === 'awning' ? TILES.awning : TILES.platform
+    }
+    for (const o of OBSTACLES) for (let i = 1; i <= o.height; i++) data[GROUND_ROW - i][o.col] = TILES.wall
+
+    const map = this.make.tilemap({ data, tileWidth: TILE / DOT, tileHeight: TILE / DOT })
+    this.layer = map.createLayer(0, map.addTilesetImage('tiles')!, 0, 0) as Phaser.Tilemaps.TilemapLayer
+    this.layer.setScale(DOT).setSkipCull(true)
+    this.layer.setCollision([TILES.pavement, TILES.under, TILES.crossing, TILES.office, TILES.officeUnder, TILES.wall, TILES.subway, TILES.concrete])
+    this.layer.forEachTile((tile) => {
+      if (tile.index === TILES.platform || tile.index === TILES.awning) tile.setCollision(false, false, true, false, false)
+    })
+  }
+
+  private subwayTile(col: number, row: number) {
+    const { from, to, groundRow, ceilingRow } = SUBWAY
+    if (col < from || col > to) return -1
+    if (row === groundRow) return TILES.subway
+    return row > groundRow || row === ceilingRow || col === from || col === to ? TILES.concrete : -1
+  }
+
+  private createPlayer() {
+    const x = this.startInArena ? ARENA_X - 200 : CHECKPOINTS[0] * TILE
+    this.player = this.physics.add.sprite(x, GROUND_Y - 44, 'dust').setVisible(false)
+    setHitbox(this.player, 48, 80)
+    ;(this.player.body as Body).setMaxVelocityY(1400)
+    this.bodyView = this.add.image(x, GROUND_Y, 'player-idle').setOrigin(0.5, 1).setScale(DOT).setDepth(5)
+    this.headView = this.add.image(x, 0, 'player-head').setScale(DOT).setDepth(6)
+    this.carryView = this.add.image(0, 0, 'vscode').setScale(DOT).setDepth(7).setVisible(false)
+  }
+
+  private createEnemies() {
+    this.enemyGroup = this.physics.add.group()
+    for (const { kind, row, col } of ENEMIES) {
+      const height = { bug: 52, rider: 78, crow: 60 }[kind]
+      const x = (col + 0.5) * TILE
+      const y = row * TILE - height / 2
+      const sprite = this.enemyGroup.create(x, y, `${kind}0`) as Sprite
+      sprite.setScale(DOT).setDepth(3)
+      setHitbox(sprite, { bug: 46, rider: 50, crow: 50 }[kind], kind === 'crow' ? 40 : height)
+      const body = sprite.body as Body
+      body.setMaxVelocityY(1200)
+      body.setAllowGravity(kind !== 'crow')
+      body.moves = false
+      const enemy: Enemy = { sprite, kind, mode: 'walk', dir: -1, home: { x, y }, active: false, safeUntil: 0, stomps: 0, kills: 0 }
+      sprite.setData('enemy', enemy)
+      this.enemies.push(enemy)
+    }
+  }
+
+  private createCollisions() {
+    const { physics } = this
+    physics.add.collider(this.player, this.layer)
+    physics.add.collider(this.player, this.photo.blocker, () => this.touchPhotoGroup())
+    physics.add.collider(this.enemyGroup, this.layer)
+    physics.add.collider(this.boss.sprite, this.layer)
+    physics.add.collider(this.boss.items, this.layer)
+
+    const pickups = physics.add.staticGroup()
+    const addPickup = (key: string, col: number, row: number) => {
+      const item = pickups.create((col + 0.5) * TILE, (row + 0.5) * TILE, key) as Sprite
+      item.setScale(DOT).refreshBody()
+      return item
+    }
+    for (const { col, row } of COINS) addPickup('coin', col, row)
+    for (const { char, col, row } of LETTERS) addPickup(`letter-${char}`, col, row).setData('char', char)
+    for (const { col, row } of PHPS) addPickup('php', col, row).setData('php', true)
+    physics.add.overlap(this.player, pickups, (_, item) => this.pickUp(item as Sprite))
+
+    physics.add.overlap(this.player, this.enemyGroup, (_, sprite) =>
+      this.touchEnemy((sprite as Sprite).getData('enemy') as Enemy))
+    physics.add.overlap(this.enemyGroup, this.enemyGroup, (a, b) => {
+      const first = (a as Sprite).getData('enemy') as Enemy
+      const second = (b as Sprite).getData('enemy') as Enemy
+      if (first.mode === 'slide') this.boardHit(first, second)
+      if (second.mode === 'slide') this.boardHit(second, first)
+    })
+
+    this.taxis = physics.add.group({ allowGravity: false })
+    physics.add.overlap(this.player, this.taxis, (_, taxi) => this.touchTaxi(taxi as Sprite))
+
+    this.throws = physics.add.group({ allowGravity: false })
+    physics.add.overlap(this.player, this.boss.vims, (_, vim) => {
+      if (this.hurt()) (vim as Sprite).destroy()
+    })
+    physics.add.overlap(this.player, this.boss.sprite, () => this.hurt())
+    physics.add.overlap(this.player, this.boss.items, (_, item) => {
+      if (this.finished || this.carrying) return
+      ;(item as Sprite).destroy()
+      this.carrying = true
+      this.hint.setVisible(false)
+      play('pickup')
+    })
+    physics.add.overlap(this.throws, this.boss.vims, (_, vim) => (vim as Sprite).destroy())
+    physics.add.overlap(this.boss.sprite, this.throws, (_, thrown) => {
+      const { x, y, texture } = thrown as Sprite
+      ;(thrown as Sprite).destroy()
+      this.hitBoss(x, y, texture.key as keyof typeof DAMAGE)
+    })
+  }
+
+  // ---- 毎フレーム ----
+
+  update(now: number, rawDelta: number) {
+    const delta = Math.min(rawDelta, 100)
+    if (this.freezeMs > 0) {
+      this.freezeMs -= delta
+      if (this.freezeMs <= 0) this.physics.world.resume()
+    }
+    if (!this.finished) {
+      this.elapsedMs += delta
+      this.loseTime(delta)
+    }
+    const { green } = signalAt(this.elapsedMs)
+    if (!this.finished && this.freezeMs <= 0) {
+      this.updatePlayer(now, delta)
+      this.updateSecrets(delta, green)
+      if (this.inArena) this.boss.update(delta, this.player.x, this.carrying)
+    }
+    this.crowd.update(now, delta, green)
+    const { left, top, width, height } = this.player.body as Body
+    this.photo.update(now, delta, green, new Phaser.Geom.Rectangle(left, top, width, height))
+    this.updateTaxis(delta, green)
+    this.updateEnemies(now)
+    this.boss.updateVims()
+    this.updateViews(now, delta)
+    this.boss.updateView(now)
+    this.updateCamera(delta)
+    this.scenery.update(this.cameras.main.scrollX, now, delta, green)
+
+    this.hudTimer -= delta
+    if (this.hudTimer <= 0) {
+      this.hudTimer = 50
+      this.sendHud()
+    }
+  }
+
+  private sendHud() {
+    const col = this.player.x / TILE
+    this.callbacks.onHud({
+      remainingMs: this.stats.remainingMs,
+      place: this.under ? SUBWAY.name : this.inArena ? PLACES[PLACES.length - 1].name : PLACES.filter((p) => p.col <= col && p.col < ARENA_COL).pop()!.name,
+      letters: this.letters,
+      bossHp: this.inArena ? this.boss.hp : null,
+      carrying: this.carrying,
+      phps: this.phps,
+    })
+  }
+
+  private loseTime(ms: number) {
+    this.stats.remainingMs = Math.max(0, this.stats.remainingMs - ms)
+    if (this.stats.remainingMs === 0) this.gameOver()
+  }
+
+  private updatePlayer(now: number, delta: number) {
+    const body = this.player.body as Body
+    const direction = controls.move
+    const grounded = body.blocked.down
+    if (direction !== 0) this.facing = direction > 0 ? 1 : -1
+
+    if (grounded && this.onAwning()) return this.bounceOnAwning(now)
+    if (grounded) {
+      this.groundedAt = now
+      this.chain = 0
+      if (!this.wasGrounded) this.land()
+    }
+    this.wasGrounded = grounded
+
+    const crowded = !this.under && grounded && this.crowd.isCrowded(this.player.x, body.bottom)
+    if (crowded) this.runMs = 0
+    // 走り続けるとダッシュ。空中では今の勢いを維持
+    if (direction === 0 || Math.sign(body.velocity.x) !== direction || body.blocked.left || body.blocked.right) this.runMs = 0
+    else if (grounded && Math.abs(body.velocity.x) > WALK_SPEED * 0.9) this.runMs += delta
+    const top = crowded ? WALK_SPEED * CROWD_SLOW : this.runMs > DASH_AFTER_MS ? DASH_SPEED : WALK_SPEED
+    if (now - this.hurtAt > 220 && !this.diving) {
+      const target = direction * top
+      const turning = direction !== 0 && body.velocity.x * direction < 0
+      const accel = !grounded ? ACCEL.air : direction === 0 ? ACCEL.stop : turning ? ACCEL.turn : ACCEL.ground
+      const step = (accel * delta) / 1000
+      if (turning && grounded && Math.abs(body.velocity.x) > 300) this.dust(1, -direction)
+      body.setVelocityX(body.velocity.x + Phaser.Math.Clamp(target - body.velocity.x, -step, step))
+    }
+
+    if (isBuffered('jump') && now - this.groundedAt < COYOTE_MS) {
+      consume('jump')
+      this.groundedAt = -Infinity
+      this.wasGrounded = false
+      body.setVelocityY(-JUMP_SPEED)
+      this.dust(3)
+      play('jump')
+    } else if (!controls.jumpHeld && body.velocity.y < -450 && now - this.stompedAt > 300) {
+      body.setVelocityY(-450)
+    }
+    if (isBuffered('dive')) {
+      consume('dive')
+      if (grounded && this.atStairs()) return this.goUnder()
+      if (!grounded && !this.diving) {
+        this.diving = true
+        body.setVelocity(0, DIVE_SPEED)
+        play('dive')
+      }
+    }
+    body.setGravityY(body.velocity.y > 0 ? FALL_EXTRA_GRAVITY : 0)
+
+    const canThrow = this.carrying || (this.phps > 0 && now - this.thrownAt > PHP_INTERVAL_MS)
+    if (isBuffered('throw') && this.inArena && canThrow) {
+      consume('throw')
+      this.throwItem(now)
+    }
+
+    this.player.x = Phaser.Math.Clamp(this.player.x, (this.inArena ? ARENA_X : 0) + 30, WORLD_WIDTH - 30)
+    this.furthestX = Math.max(this.furthestX, this.player.x)
+    if (!this.inArena && this.player.x > ARENA_X + 80) this.enterArena()
+    if (this.under && this.player.x > (SUBWAY.exit - 0.4) * TILE) this.leaveUnder()
+    else if (!this.under && this.player.y > VIEW_HEIGHT + 100) this.fall()
+  }
+
+  private land() {
+    this.dust(this.diving ? 8 : 3)
+    if (this.diving) {
+      this.cameras.main.shake(110, 0.008)
+      play('land')
+      if (this.atStairs()) this.goUnder()
+    }
+    this.diving = false
+  }
+
+  // ---- シブチカ ----
+
+  private atStairs() {
+    return !this.under && Math.abs(this.player.x / TILE - SUBWAY.enter) < 1.1
+  }
+
+  private goUnder() {
+    this.under = true
+    this.warp(SUBWAY.enter, SUBWAY.groundRow)
+  }
+
+  private leaveUnder() {
+    this.under = false
+    this.warp(SUBWAY.exit, GROUND_ROW)
+    // 出た直後にタクシーと当たらないよう、少しだけ無敵
+    this.hurtAt = this.time.now - 300
+    this.popup(this.player.x, GROUND_Y - 230, 'A6a出口')
+  }
+
+  private warp(col: number, groundRow: number) {
+    this.player.setPosition(col * TILE, groundRow * TILE - 44).setVelocity(0, 0)
+    this.diving = false
+    this.runMs = 0
+    this.cameraX = this.cameraTarget()
+    this.cameras.main.fadeIn(280, 20, 26, 51)
+    play('gate')
+  }
+
+  private onAwning() {
+    const { bottom, center } = this.player.body as Body
+    return [-20, 0, 20].some((dx) => this.layer.getTileAtWorldXY(center.x + dx, bottom + 6)?.index === TILES.awning)
+  }
+
+  private bounceOnAwning(now: number) {
+    this.player.setVelocityY(this.diving ? -1560 : controls.jumpHeld ? -1400 : -820)
+    this.stompedAt = now
+    this.diving = false
+    this.wasGrounded = false
+    consume('jump')
+    this.dust(4)
+    play('bounce')
+  }
+
+  private enterArena() {
+    this.inArena = true
+    this.hint.setVisible(true)
+    this.cameras.main.fadeIn(350, 20, 26, 51)
+    this.boss.enter()
+    play('gate')
+  }
+
+  private fall() {
+    this.hurtAt = -Infinity
+    this.hurt()
+    if (this.finished) return
+    const col = CHECKPOINTS.filter((c) => c * TILE <= this.furthestX).pop()!
+    this.player.setPosition(col * TILE, GROUND_Y - 60)
+    this.player.setVelocity(0, 0)
+    this.diving = false
+  }
+
+  // ---- 街の仕掛け ----
+
+  private updateSecrets(delta: number, green: boolean) {
+    const body = this.player.body as Body
+    const col = this.player.x / TILE
+
+    const waiting = Math.abs(col - HACHI_COL - 0.5) < 1.4 && body.blocked.down && Math.abs(body.velocity.x) < 10
+    const before = this.hachiMs
+    this.hachiMs = waiting ? this.hachiMs + delta : 0
+    if (!this.hachiDone && before < 1200 && this.hachiMs >= 1200) this.popup((HACHI_COL + 0.3) * TILE, GROUND_Y - 220, 'ワン?')
+    if (!this.hachiDone && this.hachiMs >= HACHI_WAIT_MS) {
+      this.hachiDone = true
+      this.secret('待ち合わせ成立')
+      play('bark')
+    }
+
+    const shopping = this.stats.softs === 0 && Math.abs(col - SOFT.col) < 1.2 && body.blocked.down && Math.abs(body.velocity.x) < 10
+    this.shoppingMs = shopping ? this.shoppingMs + delta : 0
+    if (this.shoppingMs >= SOFT.buyMs) this.buySoft()
+
+    if (this.crossing === 'done') return
+    if (!green || this.under || col < CROSSING.from) this.crossing = 'none'
+    // 渡り始めも青だったときだけ成立
+    if (green && !this.under && this.crossing === 'none' && col >= CROSSING.from && col < CROSSING.from + 1) this.crossing = 'ok'
+    if (this.crossing === 'ok' && col > CROSSING.to + 1) {
+      this.crossing = 'done'
+      this.secret('青信号で横断')
+      play('letter')
+    }
+  }
+
+  private buySoft() {
+    this.stats.softs++
+    this.stats.remainingMs += SOFT.gainMs
+    const soft = this.add.image(this.player.x, this.player.y - 110, 'soft').setScale(DOT).setDepth(8)
+    this.tweens.add({ targets: soft, y: soft.y - 30, alpha: 0, delay: 500, duration: 500, onComplete: () => soft.destroy() })
+    this.popup(this.player.x, this.player.y - 190, `+${SOFT.gainMs / 1000}秒`, '#7dffa8')
+    this.burst('spark', this.player.x, this.player.y - 90, 10)
+    play('pickup')
+  }
+
+  private secret(message: string) {
+    this.stats.secrets++
+    this.popup(this.player.x, this.player.y - 120, message, '#7dffa8')
+    this.burst('spark', this.player.x, this.player.y - 40, 10)
+  }
+
+  private updateTaxis(delta: number, green: boolean) {
+    const { taxiFrom, taxiTo } = CROSSING
+    const col = this.player.x / TILE
+    this.taxiTimer -= delta
+    if (!green && !this.finished && this.taxiTimer <= 0 && col > taxiFrom - 12 && col < taxiTo) {
+      this.taxiTimer = TAXI_INTERVAL_MS
+      const taxi = this.taxis.create(taxiTo * TILE, GROUND_Y - 46, 'taxi') as Sprite
+      taxi.setScale(DOT).setDepth(2).setAlpha(0).setVelocityX(-TAXI_SPEED)
+      setHitbox(taxi, 160, 74)
+    }
+    for (const taxi of [...this.taxis.getChildren()] as Sprite[]) {
+      // 青になったら急いで走り去る
+      taxi.setVelocityX(green ? -TAXI_SPEED * 2.4 : -TAXI_SPEED)
+      const leaving = taxi.x < (taxiFrom + 2) * TILE
+      taxi.alpha = Phaser.Math.Clamp(taxi.alpha + (leaving ? -delta : delta) / 250, 0, 1)
+      if (leaving && taxi.alpha === 0) taxi.destroy()
+    }
+  }
+
+  private touchTaxi(taxi: Sprite) {
+    if (this.finished || taxi.alpha < 0.8) return
+    const now = this.time.now
+    const player = this.player.body as Body
+    if (player.velocity.y > 60 && player.bottom - (taxi.body as Body).top < 48) {
+      // 屋根で大ジャンプ
+      player.setVelocityY(this.diving || controls.jumpHeld ? -1500 : -1050)
+      this.diving = false
+      this.stompedAt = now
+      this.dust(4)
+      play('bounce')
+    } else if (now - this.stompedAt > 200) this.hurt()
+  }
+
+  /** 上から乗ると跳ねて、写真に写り込む */
+  private touchPhotoGroup() {
+    const body = this.player.body as Body
+    if (!body.touching.down) return
+    body.setVelocityY(controls.jumpHeld ? -1150 : -820)
+    this.diving = false
+    this.stompedAt = this.time.now
+    this.popup(this.player.x, this.player.y - 100, '写り込み')
+    play('bounce')
+  }
+
+  private pickUp(item: Sprite) {
+    if (this.finished) return
+    const char = item.getData('char') as string | undefined
+    const { x, y } = item
+    const php = item.getData('php') as boolean | undefined
+    item.destroy()
+    if (php) {
+      this.phps++
+      this.burst('spark', x, y, 8)
+      play('pickup')
+      return
+    }
+    if (!char) {
+      this.stats.coins++
+      play('coin')
+      return
+    }
+    this.stats.letters++
+    this.letters += char
+    this.burst('spark', x, y, 12)
+    this.popup(x, y - 50, this.stats.letters === LETTERS.length ? 'RUNTEQ!' : char)
+    play(this.stats.letters === LETTERS.length ? 'oneUp' : 'letter')
+  }
+
+  // ---- 敵 ----
+
+  private updateEnemies(now: number) {
+    for (const enemy of [...this.enemies]) {
+      const { sprite, kind, home } = enemy
+      const body = sprite.body as Body
+      if (!enemy.active) {
+        if (sprite.x - this.player.x > ACTIVATE_DISTANCE) continue
+        enemy.active = true
+        body.moves = true
+      }
+      if (sprite.y > VIEW_HEIGHT + 100) {
+        this.removeEnemy(enemy)
+        continue
+      }
+      if (enemy.mode === 'board') {
+        body.setVelocityX(0)
+        continue
+      }
+      if (body.blocked.left || sprite.x < 40) enemy.dir = 1
+      else if (body.blocked.right || sprite.x > ARENA_X - 60) enemy.dir = -1
+      else if (enemy.mode === 'walk') {
+        const frontX = sprite.x + enemy.dir * (body.width / 2 + 4)
+        const cliff = body.blocked.down && !this.layer.hasTileAtWorldXY(frontX, body.bottom + 8)
+        if (cliff) enemy.dir = enemy.dir === 1 ? -1 : 1
+        else if (sprite.x < home.x - ROAM_DISTANCE) enemy.dir = 1
+        else if (sprite.x > home.x + ROAM_DISTANCE) enemy.dir = -1
+      }
+      body.setVelocityX(enemy.dir * (enemy.mode === 'slide' ? BOARD_SPEED : ENEMY_SPEED[kind]))
+      if (enemy.mode === 'slide') continue
+      if (kind === 'crow') body.setVelocityY((home.y + Math.sin(this.elapsedMs / 480 + home.x) * 46 - sprite.y) * 6)
+      sprite.setFlipX(enemy.dir === 1).setTexture(`${kind}${Math.floor(now / (kind === 'crow' ? 110 : 160)) % 2}`)
+    }
+  }
+
+  private removeEnemy(enemy: Enemy) {
+    this.enemies = this.enemies.filter((e) => e !== enemy)
+    enemy.sprite.destroy()
+  }
+
+  private touchEnemy(enemy: Enemy) {
+    if (this.finished) return
+    const now = this.time.now
+    const player = this.player.body as Body
+    const body = enemy.sprite.body as Body
+    const falling = player.velocity.y > 60 && player.bottom - body.top < 44
+
+    if (falling) return this.stomp(enemy, now)
+    if (now < enemy.safeUntil) return
+    if (enemy.mode === 'board') {
+      this.kick(enemy, now)
+      return
+    }
+    // 2匹同時に触れたとき、踏んだ直後にもう1匹でダメージを受けるのを防止
+    if (now - this.stompedAt > 150) this.hurt()
+  }
+
+  private kick(enemy: Enemy, now: number) {
+    const dx = enemy.sprite.x - this.player.x
+    enemy.mode = 'slide'
+    enemy.dir = Math.abs(dx) < 8 ? this.facing : dx > 0 ? 1 : -1
+    enemy.kills = 0
+    enemy.safeUntil = now + 250
+    play('kick')
+  }
+
+  private stomp(enemy: Enemy, now: number) {
+    const { sprite } = enemy
+    this.player.setVelocityY(controls.jumpHeld ? -950 : -680)
+    this.stompedAt = now
+    this.diving = false
+    this.freeze(45)
+    this.burst('spark', sprite.x, sprite.y - 10, 5)
+    play('stomp')
+    this.chain = this.combo(this.chain, sprite.x, sprite.y - 70)
+
+    if (enemy.kind !== 'rider') {
+      this.squash(sprite)
+      this.removeEnemy(enemy)
+      return
+    }
+    if (enemy.mode === 'walk') {
+      // ネズミだけ飛んでいき、キックボードが残る
+      this.tossAway(sprite)
+      enemy.mode = 'board'
+      sprite.setTexture('board')
+      setHitbox(sprite, 60, 26)
+      sprite.y += 26
+      enemy.safeUntil = now + 200
+      return
+    }
+    if (++enemy.stomps >= BOARD_STOMPS) {
+      this.burst('dust', sprite.x, sprite.y, 10)
+      this.removeEnemy(enemy)
+    } else if (enemy.mode === 'slide') {
+      enemy.mode = 'board'
+      enemy.safeUntil = now + 200
+    } else this.kick(enemy, now)
+  }
+
+  private boardHit(board: Enemy, target: Enemy) {
+    if (target.mode !== 'walk' || !target.sprite.active || !board.sprite.active) return
+    board.kills = this.combo(board.kills, target.sprite.x, target.sprite.y - 50)
+    this.tossAway(target.sprite)
+    this.removeEnemy(target)
+  }
+
+  /** 連続の段階を1つ記録し、次の段階を返す */
+  private combo(step: number, x: number, y: number) {
+    this.stats.combos[step]++
+    if (step === ONE_UP) {
+      this.popup(x, y, '1UP', '#7dffa8')
+      play('oneUp')
+      return 0
+    }
+    if (step > 0) this.popup(x, y, `${step + 1}連続`)
+    playCombo(step)
+    return step + 1
+  }
+
+  /** ダメージを受けたら true */
+  private hurt() {
+    const now = this.time.now
+    if (this.finished || now - this.hurtAt < INVINCIBLE_MS) return false
+    this.hurtAt = now
+    this.stats.hits++
+    this.runMs = 0
+    this.diving = false
+    play('hurt')
+    this.cameras.main.shake(120, 0.012)
+    this.popup(this.player.x, this.player.y - 90, `-${HIT_PENALTY_MS / 1000}秒`, '#ff8f7d')
+    this.player.setVelocity(-this.facing * 260, -380)
+    this.loseTime(HIT_PENALTY_MS)
+    return true
+  }
+
+  // ---- ボス ----
+
+  /** VS Code を優先し、なければ PHP を投げる */
+  private throwItem(now: number) {
+    const key = this.carrying ? 'vscode' : 'php'
+    if (this.carrying) this.carrying = false
+    else this.phps--
+    this.thrownAt = now
+    const thrown = this.throws.create(this.player.x, this.player.y - 20, key) as Sprite
+    thrown.setScale(DOT).setDepth(6).setAngularVelocity(720)
+    this.physics.moveToObject(thrown, this.boss.sprite, 950)
+    play('kick')
+  }
+
+  private hitBoss(x: number, y: number, item: keyof typeof DAMAGE) {
+    if (this.finished) return
+    this.burst('spark', x, y, 16)
+    this.cameras.main.shake(220, 0.016)
+    if (this.boss.hit(this.time.now, DAMAGE[item], item === 'php' ? 'php...' : 'E37!')) this.clear()
+    else this.freeze(90)
+  }
+
+  // ---- 終了 ----
+
+  private clear() {
+    this.finished = true
+    this.stats.remainingMs = Math.max(1, Math.floor(this.stats.remainingMs))
+    this.player.setVelocityX(0)
+    this.sendHud()
+    play('clear')
+    this.time.delayedCall(1800, () => this.callbacks.onClear(this.stats))
+  }
+
+  private gameOver() {
+    if (this.finished) return
+    this.finished = true
+    this.sendHud()
+    play('over')
+    const body = this.player.body as Body
+    body.checkCollision.none = true
+    body.setVelocity(0, -800)
+    this.time.delayedCall(1300, () => this.callbacks.onGameOver())
+  }
+
+  // ---- 見た目 ----
+
+  /** 当たった瞬間だけ動きを止めて手ごたえを出す */
+  private freeze(ms: number) {
+    this.freezeMs = ms
+    this.physics.world.pause()
+  }
+
+  private dust(count: number, direction = 0) {
+    const { center, bottom } = this.player.body as Body
+    for (let i = 0; i < count; i++) {
+      const image = this.add.image(center.x + Phaser.Math.Between(-16, 16), bottom - 6, 'dust').setScale(DOT).setDepth(4)
+      this.tweens.add({
+        targets: image, x: image.x + (direction || Phaser.Math.FloatBetween(-1, 1)) * 44, y: image.y - Phaser.Math.Between(4, 26),
+        scale: 0.6, alpha: 0, duration: 320, onComplete: () => image.destroy(),
+      })
+    }
+  }
+
+  private burst(key: string, x: number, y: number, count: number) {
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2
+      const image = this.add.image(x, y, key).setScale(DOT).setDepth(8)
+      this.tweens.add({
+        targets: image, x: x + Math.cos(angle) * 80, y: y + Math.sin(angle) * 80, alpha: 0, duration: 380,
+        ease: 'Quad.easeOut', onComplete: () => image.destroy(),
+      })
+    }
+  }
+
+  private squash(sprite: Sprite) {
+    const ghost = this.add.image(sprite.x, sprite.y + sprite.displayHeight / 2, sprite.texture.key)
+      .setOrigin(0.5, 1).setScale(DOT * 1.25, DOT * 0.35).setDepth(3)
+    this.tweens.add({ targets: ghost, alpha: 0, delay: 160, duration: 160, onComplete: () => ghost.destroy() })
+  }
+
+  private tossAway(sprite: Sprite) {
+    const ghost = this.add.image(sprite.x, sprite.y, sprite.texture.key).setScale(DOT).setFlipX(sprite.flipX).setDepth(8)
+    const away = sprite.x < this.player.x ? -1 : 1
+    this.tweens.add({ targets: ghost, x: ghost.x + away * 170, angle: away * 400, duration: 700 })
+    this.tweens.add({ targets: ghost, y: ghost.y - 130, duration: 260, ease: 'Quad.easeOut', onComplete: () =>
+      this.tweens.add({ targets: ghost, y: VIEW_HEIGHT + 80, duration: 440, ease: 'Quad.easeIn', onComplete: () => ghost.destroy() }) })
+  }
+
+  private popup(x: number, y: number, message: string, color = '#ffe27a') {
+    const text = this.add.image(x, Math.max(60, y), makeText(this, message, color)).setScale(DOT).setDepth(9)
+    this.tweens.add({ targets: text, y: text.y - 56, duration: 900, ease: 'Quad.easeOut', onComplete: () => text.destroy() })
+  }
+
+  private playerPose(now: number) {
+    const body = this.player.body as Body
+    if (now - this.hurtAt < 300 || this.stats.remainingMs === 0) return 'hurt'
+    if (now - this.thrownAt < 200) return 'throw'
+    if (this.diving) return 'dive'
+    if (!body.blocked.down && !this.wasGrounded) return body.velocity.y < 0 ? 'jump' : 'fall'
+    if (Math.abs(body.velocity.x) > 40) return `run${Math.floor(this.runDistance / 34) % RUN_FRAMES}`
+    return 'idle'
+  }
+
+  private updateViews(now: number, delta: number) {
+    const body = this.player.body as Body
+    this.runDistance += (Math.abs(body.velocity.x) * delta) / 1000
+    const snap = (value: number) => Math.round(value / DOT) * DOT
+    const pose = this.playerPose(now)
+    const x = snap(this.player.x)
+    const y = snap(body.bottom)
+    const alpha = now - this.hurtAt < INVINCIBLE_MS && !this.finished && Math.floor(now / 80) % 2 ? 0.35 : 1
+    const bob = pose.startsWith('run') ? (Math.floor(this.runDistance / 68) % 2) * DOT * 2 : pose === 'idle' ? (Math.floor(now / 420) % 2) * DOT : 0
+    const lean = pose.startsWith('run') ? 8 : pose === 'hurt' ? -8 : pose === 'throw' ? 8 : 0
+    this.bodyView.setTexture(`player-${pose}`).setPosition(x, y).setFlipX(this.facing < 0).setAlpha(alpha)
+    this.headView
+      .setPosition(x + (PLAYER_HEAD.x + lean) * this.facing, y + PLAYER_HEAD.y + bob)
+      .setFlipX(this.facing < 0).setAlpha(alpha)
+    this.carryView.setVisible(this.carrying).setPosition(x, y - 156)
+
+    this.trailTimer -= delta
+    if (Math.abs(body.velocity.x) > WALK_SPEED + 60 && this.trailTimer <= 0) {
+      this.trailTimer = 60
+      const ghosts = [
+        this.add.image(x, y, `player-${pose}`).setOrigin(0.5, 1),
+        this.add.image(this.headView.x, this.headView.y, 'player-head'),
+      ]
+      for (const ghost of ghosts) ghost.setScale(DOT).setFlipX(this.facing < 0).setAlpha(0.3).setDepth(2)
+      this.tweens.add({ targets: ghosts, alpha: 0, duration: 180, onComplete: () => ghosts.forEach((ghost) => ghost.destroy()) })
+    }
+  }
+
+  private cameraTarget() {
+    const view = this.scale.gameSize.width * DOT
+    if (this.inArena) {
+      const target = Math.min((this.player.x + this.boss.sprite.x - view) / 2, this.player.x - 160)
+      return Phaser.Math.Clamp(target, Math.min(ARENA_X, WORLD_WIDTH - view), WORLD_WIDTH - view)
+    }
+    // 進む方向を少し広く見せる
+    const target = this.player.x - view * (this.facing > 0 ? 0.36 : 0.5)
+    if (this.under) return Phaser.Math.Clamp(target, SUBWAY.from * TILE, (SUBWAY.to + 1) * TILE - view)
+    return Phaser.Math.Clamp(target, 0, WORLD_WIDTH - view)
+  }
+
+  private updateCamera(delta: number) {
+    this.cameraX += (this.cameraTarget() - this.cameraX) * (1 - Math.exp(-delta / 120))
+    this.cameras.main.setScroll(Math.round(this.cameraX / DOT) * DOT, this.under ? VIEW_HEIGHT : 0)
+  }
+
+  /** 開発中の動作確認用 */
+  debugState() {
+    const list = (group: Phaser.Physics.Arcade.Group) => (group.getChildren() as Sprite[]).map(({ x, y }) => ({ x, y }))
+    return {
+      under: this.under, photo: this.photo.blocking,
+      x: this.player.x, y: this.player.y, inArena: this.inArena, bossHp: this.boss.hp, bossState: this.boss.state,
+      pattern: this.boss.pattern, carrying: this.carrying, phps: this.phps, stats: { ...this.stats, combos: [...this.stats.combos] }, finished: this.finished,
+      grounded: (this.player.body as Body).blocked.down, letters: this.letters, elapsedMs: this.elapsedMs,
+      items: list(this.boss.items), vims: list(this.boss.vims), taxis: list(this.taxis),
+      enemies: this.enemies.map((e) => ({ kind: e.kind, mode: e.mode, x: e.sprite.x, y: e.sprite.y })),
+      maxHp: BOSS_HP,
+    }
+  }
+}
