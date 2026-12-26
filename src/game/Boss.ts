@@ -29,6 +29,10 @@ const FIRE_MS = 500
 const LOB = { gravity: 620, speed: 620, gap: 220 }
 const FALL = { gap: 220, everyMs: 260 }
 const BIG_SPEED = 0.9
+/** 床に着いた Vim の中心の高さ。消えずに左へ転がる */
+const FLOOR_Y = GROUND_Y - 24
+/** 急な角度で落ちた Vim は、一拍おいてから転がる。着地と同時に横から当たるのを防ぐ */
+const LAND_MS = 400
 /** outMs 進む → stopMs 止まる → 戻る */
 const UNDO = { outMs: 2100, stopMs: 700, back: 1.25 }
 /** 主人公が minDistance より近いときは、避けられないため分裂しない */
@@ -58,6 +62,7 @@ export class Boss {
   private sakuraDropped = false
   private hitAt = -Infinity
   private stunMs = 0
+  private rollSpeed = VIM_SPEED
   private down = false
 
   constructor(scene: Phaser.Scene) {
@@ -118,6 +123,7 @@ export class Boss {
     const x = this.sprite.x - 48
     const y = (this.sprite.body as Body).bottom - 128
     const { pattern } = this
+    this.rollSpeed = speed
     if (pattern === ':wq!') {
       // 狙った位置を中心に、すき間を空けて5か所へ着弾
       const flight = (LOB.speed + Math.sqrt(LOB.speed ** 2 + 2 * LOB.gravity * (GROUND_Y - 30 - y))) / LOB.gravity
@@ -166,10 +172,25 @@ export class Boss {
       if (vim.getData('undoMs') !== undefined) this.undo(vim, delta)
       if (vim.getData('splitMs') !== undefined) this.split(vim, delta, player)
       if (!vim.active) continue
+      if (vim.y >= FLOOR_Y && body.velocity.y > 0) this.land(vim)
+      if (vim.getData('landMs') !== undefined) this.roll(vim, delta)
       const above = vim.y < -80 && body.velocity.y < 0 && !body.allowGravity
       const returned = body.velocity.x > 0 && vim.x > this.sprite.x - 48
-      if (vim.x < ARENA_X - 100 || vim.y > GROUND_Y - 24 || above || returned) vim.destroy()
+      if (vim.x < ARENA_X - 100 || above || returned) vim.destroy()
     }
+  }
+
+  private land(vim: Sprite) {
+    const body = vim.body as Body
+    const steep = body.velocity.y > Math.abs(body.velocity.x)
+    vim.setY(FLOOR_Y).setData('landMs', steep ? LAND_MS : 0)
+    body.setAllowGravity(false).setVelocity(0, 0)
+  }
+
+  private roll(vim: Sprite, delta: number) {
+    const left = (vim.getData('landMs') as number) - delta
+    vim.setData('landMs', left > 0 ? left : undefined)
+    if (left <= 0) vim.setVelocityX(-this.rollSpeed)
   }
 
   private undo(vim: Sprite, delta: number) {
