@@ -11,7 +11,7 @@ const DIVE_SWIPE = 38
  * ボタンを狙わなくてよい操作。
  * 画面の左側: なぞった方向へ移動 / 右側: タップでジャンプ、下へはらうと急降下
  */
-export function TouchLayer({ canThrow, onPipe }: { canThrow: boolean; onPipe: boolean }) {
+export function TouchLayer({ canThrow, discarding, onPipe }: { canThrow: boolean; discarding: boolean; onPipe: boolean }) {
   const stick = useRef<{ id: number; origin: number } | null>(null)
   const jump = useRef<{ id: number; y: number } | null>(null)
   const [knob, setKnob] = useState<{ x: number; y: number; dir: number } | null>(null)
@@ -70,7 +70,7 @@ export function TouchLayer({ canThrow, onPipe }: { canThrow: boolean; onPipe: bo
         )}
       </div>
       {onPipe && <button className="throw enter" onPointerDown={() => press('dive')}>↓ 入る</button>}
-      {canThrow && <button className="throw" onPointerDown={() => press('throw')}>投げる</button>}
+      {canThrow && <button className="throw" onPointerDown={() => press('throw')}>{discarding ? '捨てる' : '投げる'}</button>}
     </div>
   )
 }

@@ -6,6 +6,8 @@ import { startGame } from '../game/start.ts'
 import { BOSS_HP, LETTERS } from '../shared/level.ts'
 import { TouchLayer } from './TouchLayer.tsx'
 
+const THROW_NAMES = { vscode: 'VS Code', vim: 'Vim', php: 'php' }
+
 type Props = Omit<Callbacks, 'onHud'> & { onQuit: () => void }
 
 export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
@@ -58,9 +60,9 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
         )}
         {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
         {hud.onPipe && <p className="key-hint">↓ か S キーでシブチカへ</p>}
-        {canThrow && <p className="key-hint">E キーで{hud.held === 'vim' && ' Vim を'}投げる</p>}
+        {canThrow && <p className="key-hint">E キーで {THROW_NAMES[hud.held ?? 'php']} を{hud.discarding ? '捨てる' : '投げる'}{hud.held === 'vim' && !hud.discarding && '(後ろを向くと捨てる)'}</p>}
       </div>
-      <TouchLayer canThrow={canThrow} onPipe={hud.onPipe} />
+      <TouchLayer canThrow={canThrow} discarding={hud.discarding} onPipe={hud.onPipe} />
     </main>
   )
 }

@@ -21,6 +21,8 @@ export type Hud = {
   bossHp: number | null
   /** ボス戦で拾って、手に持っているもの */
   held: Held | null
+  /** Vim を持って後ろを向いている(投げると捨てられる) */
+  discarding: boolean
   /** 持っている PHP の数 */
   phps: number
   /** ダメージの回数 */
@@ -87,7 +89,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, phps: 0, hits: 0, invincibleMs: 0, onPipe: false,
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, discarding: false, phps: 0, hits: 0, invincibleMs: 0, onPipe: false,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -344,6 +346,7 @@ export class GameScene extends Phaser.Scene {
       letters: this.letters,
       bossHp: this.inArena ? this.boss.hp : null,
       held: this.held,
+      discarding: this.discarding,
       phps: this.phps,
       hits: this.stats.hits,
       invincibleMs: this.invincibleMs,
@@ -806,15 +809,27 @@ export class GameScene extends Phaser.Scene {
     play('pickup')
   }
 
+  /** Vim だけは向いている方向へ飛ぶ。ひさじゅに背を向けていれば捨てられる */
+  private get discarding() {
+    return this.held === 'vim' && (this.boss.sprite.x - this.player.x) * this.facing < 0
+  }
+
   /** 手に持っているものを優先し、なければ PHP を投げる */
   private throwItem(now: number) {
     const key = this.held === 'vscode' ? 'vscode' : this.held === 'vim' ? 'vim-item' : 'php'
+    const { discarding } = this
     if (this.held) this.held = null
     else this.phps--
     this.thrownAt = now
     const thrown = this.throws.create(this.player.x, this.player.y - 20, key) as Sprite
     thrown.setScale(DOT).setDepth(6).setAngularVelocity(720)
-    this.physics.moveToObject(thrown, this.boss.sprite, 950)
+    if (discarding) {
+      thrown.setVelocity(this.facing * 700, -500)
+      ;(thrown.body as Body).setAllowGravity(true)
+      // 捨てたものは何にも当たらず、床の下へ消える
+      ;(thrown.body as Body).checkCollision.none = true
+      this.time.delayedCall(1200, () => thrown.destroy())
+    } else this.physics.moveToObject(thrown, this.boss.sprite, 950)
     play('kick')
   }
 
