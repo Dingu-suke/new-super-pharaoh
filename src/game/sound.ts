@@ -23,7 +23,8 @@ export function setMuted(value: boolean) {
   localStorage.setItem('muted', value ? '1' : '0')
 }
 
-function tone(type: OscillatorType, from: number, to: number, at: number, length: number, volume: number) {
+/** sustain は、長さのうち音量を保つ割合。残りで消えていく */
+function tone(type: OscillatorType, from: number, to: number, at: number, length: number, volume: number, sustain = 0) {
   if (!ctx || !master) return
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
@@ -32,6 +33,7 @@ function tone(type: OscillatorType, from: number, to: number, at: number, length
   osc.frequency.exponentialRampToValueAtTime(to, at + length)
   gain.gain.value = 0 // 初期値の1のまま鳴り出すと、プチッと鳴る
   gain.gain.setValueAtTime(volume, at)
+  if (sustain) gain.gain.setValueAtTime(volume, at + length * sustain)
   gain.gain.exponentialRampToValueAtTime(0.0008, at + length)
   osc.connect(gain).connect(master)
   osc.start(at)
@@ -106,14 +108,14 @@ function snare(at: number, volume: number) {
 /** 16分音符1つぶんを鳴らす。伴奏は8分音符ごと */
 function playStep(song: Song, step: number, at: number, length: number) {
   const slot = step % 16
-  const { chords, melody } = song.bars[Math.floor(step / 16) % song.bars.length]
+  const { chords, melody, fill } = song.bars[Math.floor(step / 16) % song.bars.length]
   const { muffled } = song
 
   const note = melody[slot]
   if (note > 0) {
     let hold = 1
     while (hold < 6 && melody[slot + hold] === 0) hold++
-    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * 0.95, muffled ? 0.06 : 0.02)
+    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * 0.95, muffled ? 0.05 : 0.016, 0.6)
   }
 
   if (slot % 2 === 1) return
@@ -124,7 +126,8 @@ function playStep(song: Song, step: number, at: number, length: number) {
   if (muffled) return
   const arpeggio = hz(chord.notes[beat % chord.notes.length])
   tone('triangle', arpeggio, arpeggio, at, length * 2, 0.03)
-  if (beat % 4 === 2) snare(at, 0.025)
+  if (fill) snare(at, 0.01 + beat * 0.004)
+  else if (beat % 4 === 2) snare(at, 0.025)
   tone('square', 5200, 300, at, 0.025, 0.008)
 }
 
