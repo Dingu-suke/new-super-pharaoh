@@ -126,6 +126,8 @@ export class GameScene extends Phaser.Scene {
   private runMs = 0
   private runDistance = 0
   private diving = false
+  /** 下を押してすり抜けている最中の段の行 */
+  private dropRow: number | null = null
   private trailTimer = 0
   private chain = 0
   private held: Held | null = null
@@ -259,7 +261,7 @@ export class GameScene extends Phaser.Scene {
 
   private createCollisions() {
     const { physics } = this
-    physics.add.collider(this.player, this.layer)
+    physics.add.collider(this.player, this.layer, undefined, (_, tile) => (tile as Phaser.Tilemaps.Tile).y !== this.dropRow)
     physics.add.collider(this.player, this.photo.blocker, () => this.touchPhotoGroup())
     physics.add.collider(this.enemyGroup, this.layer)
     physics.add.collider(this.boss.sprite, this.layer)
@@ -412,12 +414,14 @@ export class GameScene extends Phaser.Scene {
     if (isBuffered('dive')) {
       consume('dive')
       if (this.onPipe()) return this.enterPipe()
-      if (!grounded && !this.diving) {
+      if (grounded) this.dropThrough()
+      else if (!this.diving) {
         this.diving = true
         body.setVelocity(0, DIVE_SPEED)
         play('dive')
       }
     }
+    if (this.dropRow !== null && body.top > this.dropRow * TILE) this.dropRow = null
     body.setGravityY(body.velocity.y > 0 ? FALL_EXTRA_GRAVITY : 0)
 
     const canThrow = this.held !== null || (this.phps > 0 && now - this.thrownAt > PHP_INTERVAL_MS)
@@ -489,9 +493,23 @@ export class GameScene extends Phaser.Scene {
     play('gate')
   }
 
-  private onAwning() {
+  /** 足元のタイル。何もない所は除く */
+  private tilesBelow() {
     const { bottom, center } = this.player.body as Body
-    return [-20, 0, 20].some((dx) => this.layer.getTileAtWorldXY(center.x + dx, bottom + 6)?.index === TILES.awning)
+    return [-20, 0, 20].flatMap((dx) => this.layer.getTileAtWorldXY(center.x + dx, bottom + 6) ?? [])
+  }
+
+  private onAwning = () => this.tilesBelow().some((tile) => tile.index === TILES.awning)
+
+  /** 段の上で下を押すと、すり抜けて降りる */
+  private dropThrough() {
+    const tiles = this.tilesBelow()
+    if (tiles.length === 0 || tiles.some((tile) => tile.index !== TILES.platform)) return
+    this.dropRow = tiles[0].y
+    this.groundedAt = -Infinity
+    this.wasGrounded = false
+    this.player.setVelocityY(220)
+    play('dive')
   }
 
   private bounceOnAwning(now: number) {
