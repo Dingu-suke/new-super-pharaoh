@@ -11,6 +11,6 @@ export function shareUrl(score: number, me: Place | null, pageUrl: string) {
   const place = !me ? '' : me.rank === 1
     ? `${me.total}人中 1位\n`
     : `上位 ${formatPercent(percentOf(me))}%(${me.total}人中 ${me.rank}位)\n`
-  const text = `NEW スーパーファラオでひさじゅを撃破!\nスコア ${score.toLocaleString('ja-JP')}\n${place}#RUNTEQ\n`
+  const text = `NEW スーパーファラオでひさじゅを撃破!\nスコア ${score.toLocaleString('ja-JP')}\n${place}#RUNTEQ祭\n`
   return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(pageUrl)}`
 }

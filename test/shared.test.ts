@@ -94,6 +94,7 @@ test('X のシェア文には、スコアと順位と公開先が入る', () => 
   const textOf = (...args: Parameters<typeof shareUrl>) => new URL(shareUrl(...args)).searchParams
   const params = textOf(5411, { rank: 10, total: 43 }, 'https://example.com')
   assert.match(params.get('text')!, /スコア 5,411\n上位 24%\(43人中 10位\)/)
+  assert.match(params.get('text')!, /#RUNTEQ祭\n$/)
   assert.equal(params.get('url'), 'https://example.com')
   assert.match(textOf(5411, { rank: 1, total: 1 }, 'https://example.com').get('text')!, /1人中 1位/)
   assert.doesNotMatch(textOf(5411, null, 'https://example.com').get('text')!, /位/)
