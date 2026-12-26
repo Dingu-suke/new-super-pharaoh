@@ -94,14 +94,14 @@ app.get('/og/:file', async (c) => {
   })
 })
 
-/** 登録する前に、登録した場合の順位を返す。total は自分を含む人数 */
+/** 登録する前に、登録した場合の順位を返す。total は自分を含む人数。me は自分の以前の記録で、相手には数えない */
 app.get('/api/standing', async (c) => {
   const score = Number(c.req.query('score') || NaN)
   if (!Number.isSafeInteger(score) || score < 0) return c.json({ error: 'スコアが正しくない' }, 400)
   const standing = await c.env.DB.prepare(
-    `SELECT ?1 AS score, (SELECT COUNT(*) FROM scores WHERE score > ?1) + 1 AS rank,
-       (SELECT COUNT(*) FROM scores) + 1 AS total`,
-  ).bind(score).first<Standing>()
+    `SELECT ?1 AS score, (SELECT COUNT(*) FROM scores WHERE score > ?1 AND id IS NOT ?2) + 1 AS rank,
+       (SELECT COUNT(*) FROM scores WHERE id IS NOT ?2) + 1 AS total`,
+  ).bind(score, parseId(c.req.query('me'))).first<Standing>()
   return c.json(standing)
 })
 
@@ -118,10 +118,17 @@ app.post('/api/scores', async (c) => {
   if (problem) return c.json({ error: problem }, 400)
 
   const score = scoreOf(stats).total
+  // 同じ名前・同じ期は1人とみなし、これまでより高いときだけ書き換える
   const saved = await c.env.DB.prepare(
     `INSERT INTO scores (play_id, name, ki, score, remaining_ms, stats, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (play_id) DO NOTHING RETURNING id`,
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (SELECT 1 FROM scores WHERE play_id = ?1)
+     ON CONFLICT (name, COALESCE(ki, 0)) DO UPDATE SET
+       play_id = excluded.play_id, score = excluded.score, remaining_ms = excluded.remaining_ms,
+       stats = excluded.stats, created_at = excluded.created_at
+     WHERE excluded.score > score
+     RETURNING id`,
   ).bind(playId, name, ki, score, stats.remainingMs, JSON.stringify(stats), Date.now()).first<{ id: number }>()
+    ?? await c.env.DB.prepare('SELECT id FROM scores WHERE name = ? AND ki IS ?').bind(name, ki).first<{ id: number }>()
   if (!saved) return c.json({ error: 'このプレイは登録済み' }, 409)
 
   return c.json({ id: saved.id }, 201)
@@ -140,10 +147,10 @@ app.post('/api/shares', async (c) => {
   const id = crypto.randomUUID().replaceAll('-', '').slice(0, 12)
   await c.env.DB.prepare(
     `INSERT INTO shares (id, play_id, score, rank, total, created_at)
-     VALUES (?1, ?2, ?3, (SELECT COUNT(*) FROM scores WHERE score > ?3) + 1,
-       (SELECT COUNT(*) FROM scores) + 1, ?4)
+     VALUES (?1, ?2, ?3, (SELECT COUNT(*) FROM scores WHERE score > ?3 AND id IS NOT ?5) + 1,
+       (SELECT COUNT(*) FROM scores WHERE id IS NOT ?5) + 1, ?4)
      ON CONFLICT (play_id) DO NOTHING`,
-  ).bind(id, playId, score, Date.now()).run()
+  ).bind(id, playId, score, Date.now(), parseId(body?.me)).run()
   const share = await c.env.DB.prepare('SELECT id AS shareId, score, rank, total FROM shares WHERE play_id = ?')
     .bind(playId).first<Standing>()
   return c.json(share, 201)

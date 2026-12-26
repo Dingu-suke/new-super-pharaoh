@@ -36,11 +36,12 @@ export const fetchRanking = () =>
 
 /** 登録した場合の順位と、共有ページ。共有ページを作れなくても順位だけは返す */
 export async function fetchStanding(playId: Promise<string | null>, stats: Stats): Promise<Standing> {
+  const me = localStorage.getItem(ENTRY_KEY) ?? ''
   try {
     const id = await playId
-    if (id) return await request<Standing>('/api/shares', { playId: id, stats })
+    if (id) return await request<Standing>('/api/shares', { playId: id, stats, me })
   } catch { /* 下で順位だけを取得 */ }
-  return request<Standing>(`/api/standing?score=${scoreOf(stats).total}`)
+  return request<Standing>(`/api/standing?score=${scoreOf(stats).total}&me=${me}`)
 }
 
 export async function submitScore(input: { playId: string; name: string; ki: number | null; stats: Stats }) {

@@ -170,7 +170,7 @@ function RegisterForm({ stats, playId, onRegistered }: {
         <input value={ki} onChange={(e) => setKi(e.target.value)} inputMode="numeric" placeholder="なし" autoComplete="off" />
       </label>
       <button className="primary" disabled={sending}>{sending ? '登録中' : '登録'}</button>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error ? <p className="error" role="alert">{error}</p> : <p>同じ名前と期は、高いほうのスコアを残す</p>}
     </form>
   )
 }
