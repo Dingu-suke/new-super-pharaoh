@@ -60,7 +60,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
           </div>
         )}
         {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
-        {hud.onPipe && <p className="key-hint">↓ か S キーでシブチカへ</p>}
+        {hud.onPipe && <p className="key-hint">↓ か S キーで入る</p>}
         {canThrow && <p className="key-hint">E キーで {THROW_NAMES[hud.held ?? 'php']} を{hud.discarding ? '捨てる' : '投げる'}{hud.held === 'vim' && !hud.discarding && '(後ろを向くと捨てる)'}</p>}
       </div>
       <TouchLayer canThrow={canThrow} discarding={hud.discarding} onPipe={hud.onPipe} />

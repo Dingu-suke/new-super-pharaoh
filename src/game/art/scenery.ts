@@ -148,15 +148,6 @@ const drawPipe = (flip: boolean): Draw => (c, w, h) => {
   box(c, INK, 6, flip ? y - 4 : y + 40, w - 12, 4)
 }
 
-/** ドカンの上に浮かぶ案内 */
-const drawPipeSign: Draw = (c, w) => {
-  box(c, '#fff', 0, 0, w, 98, 8)
-  box(c, '#1b4fa8', 5, 5, w - 10, 48, 6)
-  label(c, 'シブチカ', WHITE, w / 2, 29)
-  label(c, 'シュー+10秒', '#b0303a', w / 2, 75)
-  poly(c, YELLOW, [w / 2 - 10, 104, w / 2 + 10, 104, w / 2 + 10, 120, w / 2 + 24, 120, w / 2, 144, w / 2 - 24, 120, w / 2 - 10, 120])
-}
-
 /** A6a 出口の階段 */
 const drawStairs: Draw = (c, w, h) => {
   box(c, '#8d94ab', 6, 50, w - 12, h - 50, 4)
@@ -634,12 +625,9 @@ export class Scenery {
 
     make(scene, 'pipe', TILE * 2, TILE * 2, drawPipe(false))
     make(scene, 'pipe-down', TILE * 2, 110, drawPipe(true))
-    make(scene, 'pipe-sign', 206, 146, drawPipeSign)
     make(scene, 'subway-out', 150, 190, drawStairs)
     this.place('pipe', SUBWAY.pipe, GROUND_Y, 1)
     scene.add.image(SUBWAY.arrive * TILE, (SUBWAY.ceilingRow + 1) * TILE, 'pipe-down').setOrigin(0.5, 0).setScale(DOT).setDepth(8)
-    const sign = scene.add.image((SUBWAY.pipe + 1) * TILE, 242, 'pipe-sign').setScale(DOT).setDepth(3)
-    scene.tweens.add({ targets: sign, y: sign.y + 14, duration: 420, yoyo: true, repeat: -1 })
     scene.add.image(SUBWAY.exit * TILE, GROUND_Y, 'subway-out').setOrigin(0.5, 1).setScale(DOT).setDepth(-2)
     make(scene, 'subway', (SUBWAY.to - SUBWAY.from + 1) * TILE, VIEW_H, drawSubway, {})
     this.place('subway', SUBWAY.from, VIEW_H * 2, -4)
