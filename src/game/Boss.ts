@@ -10,17 +10,29 @@ type Sprite = Phaser.Physics.Arcade.Sprite
 const GROUND_Y = GROUND_ROW * TILE
 const ARENA_X = ARENA_COL * TILE
 
-/** Vim の撃ち方。Vim と同じで j は低め、k は高めの扇状。:wq! は山なり */
-export type Pattern = 'jjjjj' | 'kkkkk' | ':wq!'
-const PATTERNS: Pattern[] = ['jjjjj', 'kkkkk', ':wq!']
+/**
+ * Vim の撃ち方。名前は実際の Vim の操作に合わせる
+ * jjjjj: 低めの扇 / kkkkk: 高めの扇 / :wq! 山なり / gg: 天井から順に落下 / G: 床を転がる巨大 Vim
+ * u: 途中で止まり、来た道を戻る / :sp 途中で3つに分裂
+ */
+export type Pattern = 'jjjjj' | 'kkkkk' | ':wq!' | 'gg' | 'G' | 'u' | ':sp'
+/** 体力5を削る間に、ひととおり見られる順番 */
+export const PATTERNS: Pattern[] = ['jjjjj', ':wq!', 'G', 'gg', 'u', 'kkkkk', ':sp']
 /** 口から見た角度(真横が0、下が正)。離れるほど弾のすき間が広がる */
-const FANS: Record<Exclude<Pattern, ':wq!'>, number[]> = {
+const FANS = {
   jjjjj: [22, 3, -16, -35, -54],
   kkkkk: [13, -9, -28, -47, -66],
+  u: [18, -2, -22, -42, -62],
 }
 const VIM_SPEED = 230
 const FIRE_MS = 500
 const LOB = { gravity: 620, speed: 620, gap: 220 }
+const FALL = { gap: 220, everyMs: 260 }
+const BIG_SPEED = 0.9
+/** outMs 進む → stopMs 止まる → 戻る */
+const UNDO = { outMs: 2100, stopMs: 700, back: 1.25 }
+/** 主人公が minDistance より近いときは、避けられないため分裂しない */
+const SPLIT = { afterMs: 700, minDistance: 380, angles: [0, -28, -56] }
 /** 落とす列。2回目からは、まぎらわしい Vim も一緒に落ちる */
 const DROPS: { vscode: number; vim?: number }[] = [
   { vscode: 6.5 }, { vscode: 3, vim: 7 }, { vscode: 11.5, vim: 9 }, { vscode: 9.5, vim: 5.5 }, { vscode: 6.5, vim: 3 },
@@ -72,7 +84,7 @@ export class Boss {
     this.say('Vimはいいぞ')
   }
 
-  update(delta: number, playerX: number, held: Held | null) {
+  update(delta: number, player: { x: number; y: number }, held: Held | null) {
     if (this.stunMs > 0) {
       this.stunMs -= delta
       if (this.stunMs <= 0) this.bubble.setVisible(false)
@@ -91,7 +103,7 @@ export class Boss {
     } else if (this.state === 'charge') {
       this.state = 'fire'
       this.timer = FIRE_MS
-      this.fire(playerX, VIM_SPEED + rage * 25)
+      this.fire(player, VIM_SPEED + rage * 25)
     } else {
       this.state = 'wait'
       this.timer = 2800 - rage * 250
@@ -101,38 +113,91 @@ export class Boss {
     }
   }
 
-  /** 5個を同時に吐き出す */
-  private fire(playerX: number, speed: number) {
+  private fire(player: { x: number; y: number }, speed: number) {
     const x = this.sprite.x - 48
     const y = (this.sprite.body as Body).bottom - 128
-    if (this.pattern === ':wq!') {
+    const { pattern } = this
+    if (pattern === ':wq!') {
       // 狙った位置を中心に、すき間を空けて5か所へ着弾
       const flight = (LOB.speed + Math.sqrt(LOB.speed ** 2 + 2 * LOB.gravity * (GROUND_Y - 30 - y))) / LOB.gravity
       for (let i = -2; i <= 2; i++) {
         const body = this.spit(x, y)
         body.setAllowGravity(true).setGravityY(LOB.gravity - this.scene.physics.world.gravity.y)
-        body.setVelocity((playerX + i * LOB.gap - x) / flight, -LOB.speed)
+        body.setVelocity((player.x + i * LOB.gap - x) / flight, -LOB.speed)
       }
+    } else if (pattern === 'gg') {
+      // 左から順に落ちてくる。すき間に立てば当たらない
+      for (let i = 0; i < 5; i++) {
+        this.spit(player.x + (i - 2) * FALL.gap, -40 - (i * FALL.everyMs * speed) / 1000).setVelocity(0, speed)
+      }
+    } else if (pattern === 'G') {
+      this.spit(x - 40, GROUND_Y - 60, 'vim-big').setVelocity(-speed * BIG_SPEED, 0)
+    } else if (pattern === ':sp') {
+      const aim = Math.atan2(player.y - y, x - player.x)
+      this.shoot(x, y, aim, speed).setData('splitMs', SPLIT.afterMs)
     } else {
-      for (const degrees of FANS[this.pattern]) {
-        const angle = Phaser.Math.DegToRad(degrees)
-        this.spit(x, y).setVelocity(-Math.cos(angle) * speed, Math.sin(angle) * speed)
+      for (const degrees of FANS[pattern]) {
+        const vim = this.shoot(x, y, Phaser.Math.DegToRad(degrees), speed)
+        if (pattern === 'u') vim.setData('undoMs', UNDO.outMs)
       }
     }
     play('shot')
   }
 
-  private spit(x: number, y: number) {
-    const vim = this.vims.create(x, y, 'vim') as Sprite
+  private spit(x: number, y: number, key: 'vim' | 'vim-big' = 'vim') {
+    const vim = this.vims.create(x, y, key) as Sprite
     vim.setScale(DOT).setDepth(6).setAngularVelocity(-160)
-    return (vim.body as Body).setCircle(21 / DOT, 17 / DOT, 17 / DOT)
+    // 当たり判定は見た目より小さめ
+    const radius = key === 'vim' ? 21 : 42
+    const margin = (vim.displayWidth / 2 - radius) / DOT
+    return (vim.body as Body).setCircle(radius / DOT, margin, margin)
   }
 
-  updateVims() {
+  /** 角度は左の真横が0、下が正 */
+  private shoot(x: number, y: number, angle: number, speed: number) {
+    const body = this.spit(x, y).setVelocity(-Math.cos(angle) * speed, Math.sin(angle) * speed)
+    return body.gameObject as Sprite
+  }
+
+  updateVims(delta: number, player: { x: number; y: number }) {
     for (const vim of [...this.vims.getChildren()] as Sprite[]) {
-      const rising = (vim.body as Body).velocity.y < 0
-      if (vim.x < ARENA_X - 100 || vim.y > GROUND_Y - 24 || (vim.y < -80 && rising && !(vim.body as Body).allowGravity)) vim.destroy()
+      const body = vim.body as Body
+      if (vim.getData('undoMs') !== undefined) this.undo(vim, delta)
+      if (vim.getData('splitMs') !== undefined) this.split(vim, delta, player)
+      if (!vim.active) continue
+      const above = vim.y < -80 && body.velocity.y < 0 && !body.allowGravity
+      const returned = body.velocity.x > 0 && vim.x > this.sprite.x - 48
+      if (vim.x < ARENA_X - 100 || vim.y > GROUND_Y - 24 || above || returned) vim.destroy()
     }
+  }
+
+  private undo(vim: Sprite, delta: number) {
+    const body = vim.body as Body
+    const before = vim.getData('undoMs') as number
+    const after = before - delta
+    vim.setData('undoMs', after)
+    if (before > 0 && after <= 0) {
+      vim.setData('back', { x: -body.velocity.x * UNDO.back, y: -body.velocity.y * UNDO.back })
+      body.setVelocity(0, 0)
+      vim.setAngularVelocity(0)
+    } else if (before > -UNDO.stopMs && after <= -UNDO.stopMs) {
+      const { x, y } = vim.getData('back')
+      body.setVelocity(x, y)
+      vim.setAngularVelocity(320)
+    }
+  }
+
+  private split(vim: Sprite, delta: number, player: { x: number; y: number }) {
+    const left = (vim.getData('splitMs') as number) - delta
+    vim.setData('splitMs', left)
+    if (left > 0) return
+    vim.setData('splitMs', undefined)
+    if (Phaser.Math.Distance.BetweenPoints(vim, player) < SPLIT.minDistance) return
+    const { velocity } = vim.body as Body
+    const angle = Math.atan2(velocity.y, -velocity.x)
+    for (const degrees of SPLIT.angles) this.shoot(vim.x, vim.y, angle + Phaser.Math.DegToRad(degrees), velocity.length())
+    vim.destroy()
+    play('shot')
   }
 
   /** VS Code が残っていなければ補充。Vim を持っていても、VS Code に持ち替えられる */

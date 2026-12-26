@@ -66,6 +66,7 @@ const board = (c: Ctx, y: number) => {
 export function createItems(scene: TextureHost) {
   make(scene, 'tiles', TILE * 10, TILE, drawTiles, {})
   make(scene, 'vim', 76, 76, (c) => drawVim(c, 38, 38))
+  make(scene, 'vim-big', 132, 132, (c) => drawVim(c, 66, 66, 128, 2))
   make(scene, 'vscode', 60, 60, drawVsCode)
   // 拾えるほうの Vim。飛んでくる弾と見分けられるよう、VS Code と同じ白い枠
   make(scene, 'vim-item', 60, 60, (c, w, h) => {

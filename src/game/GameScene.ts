@@ -304,14 +304,14 @@ export class GameScene extends Phaser.Scene {
     if (!this.finished && this.freezeMs <= 0) {
       this.updatePlayer(now, delta)
       this.updateSecrets(delta, green)
-      if (this.inArena) this.boss.update(delta, this.player.x, this.held)
+      if (this.inArena) this.boss.update(delta, this.player, this.held)
     }
     this.crowd.update(now, delta, green)
     const { left, top, width, height } = this.player.body as Body
     this.photo.update(now, delta, green, new Phaser.Geom.Rectangle(left, top, width, height))
     this.updateTaxis(delta, green)
     this.updateEnemies(now)
-    this.boss.updateVims()
+    if (this.freezeMs <= 0) this.boss.updateVims(delta, this.player)
     this.updateViews(now, delta)
     this.boss.updateView(now)
     this.updateCamera(delta)
