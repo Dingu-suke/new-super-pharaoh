@@ -5,15 +5,12 @@ import { createItems } from './items.ts'
 import { BOSS_HEAD, PLAYER_HEAD, createFace, createPeople } from './people.ts'
 import { createBackdrop } from './scenery.ts'
 
-/** タイトル画面の一枚絵。ゲーム内と同じ絵を、画面の縦横比に合わせて配置 */
-export async function drawTitle(canvas: HTMLCanvasElement) {
+type Art = Map<string, HTMLCanvasElement>
+
+/** 一枚絵に使う部品をまとめて用意 */
+export async function loadArt() {
   await loadGameFont().catch(() => {})
-  const { innerWidth, innerHeight } = window
-  const portrait = innerWidth < innerHeight
-  const short = innerHeight < 500
-  canvas.height = portrait ? Math.round((250 * innerHeight) / innerWidth) : 384
-  canvas.width = portrait ? 250 : Math.round((384 * innerWidth) / innerHeight)
-  const art = new Map<string, HTMLCanvasElement>()
+  const art: Art = new Map()
   const host: TextureHost = {
     textures: { exists: (key) => art.has(key), addCanvas: (key, image) => art.set(key, image) },
   }
@@ -21,13 +18,12 @@ export async function drawTitle(canvas: HTMLCanvasElement) {
   for (const [key, image] of await loadFaces()) createFace(host, key, image)
   createPeople(host)
   createItems(host)
+  return art
+}
 
-  const c = canvas.getContext('2d')!
-  const { width: W, height: H } = canvas
-  const ground = portrait ? Math.round(H * 0.64) : short ? H - 70 : H - 136
-  c.imageSmoothingEnabled = false
-  /** x は中央、bottom は下端(どちらもドット単位) */
-  const put = (key: string, x: number, bottom: number, flip = false, angle = 0) => {
+/** 部品を置く関数を作る。x は中央、bottom は下端(どちらもドット単位) */
+export const stamper = (c: CanvasRenderingContext2D, art: Art) =>
+  (key: string, x: number, bottom: number, flip = false, angle = 0) => {
     const image = art.get(key)!
     c.save()
     c.translate(Math.round(x), Math.round(bottom - image.height / 2))
@@ -36,6 +32,20 @@ export async function drawTitle(canvas: HTMLCanvasElement) {
     c.drawImage(image, -Math.floor(image.width / 2), -Math.floor(image.height / 2))
     c.restore()
   }
+
+/** タイトル画面の一枚絵。ゲーム内と同じ絵を、画面の縦横比に合わせて配置 */
+export async function drawTitle(canvas: HTMLCanvasElement) {
+  const art = await loadArt()
+  const { innerWidth, innerHeight } = window
+  const portrait = innerWidth < innerHeight
+  const short = innerHeight < 500
+  canvas.height = portrait ? Math.round((250 * innerHeight) / innerWidth) : 384
+  canvas.width = portrait ? 250 : Math.round((384 * innerWidth) / innerHeight)
+  const c = canvas.getContext('2d')!
+  const { width: W, height: H } = canvas
+  const ground = portrait ? Math.round(H * 0.64) : short ? H - 70 : H - 136
+  c.imageSmoothingEnabled = false
+  const put = stamper(c, art)
   c.fillStyle = c.createPattern(art.get('sky')!, 'repeat')!
   c.fillRect(0, 0, W, H)
   for (let x = 0; x < W + 256; x += 512) {

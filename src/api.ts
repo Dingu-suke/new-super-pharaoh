@@ -1,4 +1,4 @@
-import type { RankingRow, Standing, Stats } from './shared/score.ts'
+import { scoreOf, type RankingRow, type Standing, type Stats } from './shared/score.ts'
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let res: Response
@@ -32,10 +32,16 @@ const ENTRY_KEY = 'entryId'
 
 /** 上位の一覧と、この端末から最後に登録したスコアの順位 */
 export const fetchRanking = () =>
-  request<{ scores: RankingRow[]; me: Standing | null }>(`/api/scores?me=${localStorage.getItem(ENTRY_KEY) ?? ''}`)
+  request<{ scores: RankingRow[]; me: Standing | null; share: Standing | null }>(`/api/scores?me=${localStorage.getItem(ENTRY_KEY) ?? ''}`)
 
-/** 登録した場合の順位 */
-export const fetchStanding = (score: number) => request<Standing>(`/api/standing?score=${score}`)
+/** 登録した場合の順位と、共有ページ。共有ページを作れなくても順位だけは返す */
+export async function fetchStanding(playId: Promise<string | null>, stats: Stats): Promise<Standing> {
+  try {
+    const id = await playId
+    if (id) return await request<Standing>('/api/shares', { playId: id, stats })
+  } catch { /* 下で順位だけを取得 */ }
+  return request<Standing>(`/api/standing?score=${scoreOf(stats).total}`)
+}
 
 export async function submitScore(input: { playId: string; name: string; ki: number | null; stats: Stats }) {
   const { id } = await request<{ id: number }>('/api/scores', input)

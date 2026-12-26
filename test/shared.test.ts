@@ -4,7 +4,7 @@ import {
   CHECKPOINTS, COINS, CROSSING, ENEMIES, GAPS, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, ROWS, SUBWAY, isGap, signalAt,
 } from '../src/shared/level.ts'
 import { emptyStats, parseKi, parseName, parseStats, playedMs, scoreOf } from '../src/shared/score.ts'
-import { shareUrl } from '../src/shared/standing.ts'
+import { shareUrl, tierOf } from '../src/shared/standing.ts'
 
 const base = { ...emptyStats(), remainingMs: 40_560 }
 const combos = [5, 2, 1, 0, 0, 0, 0, 0]
@@ -92,10 +92,15 @@ test('穴の手前には、踏み切りの邪魔をする敵がいない', () =>
 
 test('X のシェア文には、スコアと順位と公開先が入る', () => {
   const textOf = (...args: Parameters<typeof shareUrl>) => new URL(shareUrl(...args)).searchParams
-  const params = textOf(5411, { rank: 10, total: 43 }, 'https://example.com')
+  const params = textOf(5411, { rank: 10, total: 43, score: 5411 }, 'https://example.com')
   assert.match(params.get('text')!, /スコア 5,411\n上位 24%\(43人中 10位\)/)
   assert.match(params.get('text')!, /#RUNTEQ祭\n$/)
   assert.equal(params.get('url'), 'https://example.com')
-  assert.match(textOf(5411, { rank: 1, total: 1 }, 'https://example.com').get('text')!, /1人中 1位/)
+  assert.equal(textOf(5411, { rank: 10, total: 43, score: 5411, shareId: 'abc' }, 'https://example.com').get('url'), 'https://example.com/s/abc')
+  assert.match(textOf(5411, { rank: 1, total: 1, score: 5411 }, 'https://example.com').get('text')!, /1人中 1位/)
   assert.doesNotMatch(textOf(5411, null, 'https://example.com').get('text')!, /位/)
+})
+
+test('ピラミッドの段は順位率で決まり、1位は必ず頂上', () => {
+  assert.deepEqual([[1, 1], [1, 100], [2, 100], [5, 100], [6, 100], [24, 100], [100, 100]].map(([rank, total]) => tierOf({ rank, total })), [0, 0, 1, 1, 2, 4, 6])
 })

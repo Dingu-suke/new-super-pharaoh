@@ -62,14 +62,14 @@ export function Result(props: ResultProps) {
   const [showPlace, setShowPlace] = useState(false)
   /** 取得中は undefined、取得できなければ null */
   const [me, setMe] = useState<Standing | null>()
-  const { total } = scoreOf(props.stats)
+  const { playId, stats } = props
   useEffect(() => {
     let current = true
-    fetchStanding(total).then((standing) => { if (current) setMe(standing) }, () => { if (current) setMe(null) })
+    fetchStanding(playId, stats).then((standing) => { if (current) setMe(standing) }, () => { if (current) setMe(null) })
     return () => { current = false }
-  }, [total])
+  }, [playId, stats])
   const next = useCallback(() => setShowPlace(true), [])
-  return showPlace ? <ResultPlace {...props} score={total} me={me} /> : <Breakdown stats={props.stats} onNext={next} />
+  return showPlace ? <ResultPlace {...props} score={scoreOf(stats).total} me={me} /> : <Breakdown stats={stats} onNext={next} />
 }
 
 /** 1行ずつ出る間隔。style.css の animation-delay と同じ */
