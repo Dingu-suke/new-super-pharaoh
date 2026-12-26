@@ -216,7 +216,7 @@ tr.me { background: var(--orange); color: var(--ink); }
   @media (orientation: portrait) {
     .stage { height: auto; aspect-ratio: 4 / 3; margin-top: max(9vh, env(safe-area-inset-top)); }
     .hud { padding-top: 6px; }
-    .boss { top: 48px; }
+    .boss { top: auto; bottom: 4px; }
     .time { font-size: 32px; }
     .tools { gap: 6px; }
     .tools button { padding: 0 4px; }
@@ -237,8 +237,8 @@ tr.me { background: var(--orange); color: var(--ink); }
   .title h1 small { display: inline; font-size: 24px; margin-right: 8px; }
   .menu { gap: 10px; padding: 10px 20px 14px; }
   .title .keys { display: none; }
-  /* 教室の看板と重ならないよう、左上に寄せる */
-  .boss { inset-inline: 12px auto; top: 40px; }
+  /* 左上の表示や教室の看板と重ならないよう、床の位置に置く */
+  .boss { inset-inline: 12px auto; top: auto; bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .place, .arrow.arrived, .result dl div { animation-duration: 0.01s; animation-delay: 0s; }
