@@ -53,7 +53,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
             <button onClick={(e) => { setMuted(!mute); setMute(!mute); e.currentTarget.blur() }}>
               {mute ? '音なし' : '音あり'}
             </button>
-            <button onClick={onQuit}>やめる</button>
+            <button onClick={onQuit}>タイトルへ</button>
           </span>
         </div>
         {hud.bossHp !== null && (
