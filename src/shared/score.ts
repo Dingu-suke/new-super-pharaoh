@@ -1,5 +1,5 @@
 import {
-  BOARD_STOMPS, COINS, ENEMIES, LETTERS, PUFF, SECRETS, SOFT, TIME_LIMIT_MS,
+  BOARD_STOMPS, COINS, ENEMIES, LETTERS, PHOTO_MAX, PUFF, SECRETS, SOFT, TIME_LIMIT_MS,
 } from './level.ts'
 
 /**
@@ -16,6 +16,8 @@ export type Stats = {
   coins: number
   letters: number
   secrets: number
+  /** 観光客の集合写真に写り込んだ回数 */
+  photos: number
   /** ダメージと落下の回数。残り時間は減らず、点数から引かれる */
   hits: number
   /** 買ったソフトクリームの数 */
@@ -25,7 +27,7 @@ export type Stats = {
   remainingMs: number
 }
 
-const POINTS = { coin: 20, letter: 200, allLetters: 2000, secret: 500 }
+export const POINTS = { coin: 20, letter: 200, allLetters: 2000, secret: 500, photo: 300 }
 /** ダメージ1回ごとに引く点数 */
 const HIT_POINTS = 200
 
@@ -33,7 +35,7 @@ const HIT_POINTS = 200
 export const MIN_CLEAR_MS = 30_000
 
 export const emptyStats = (): Stats => ({
-  combos: COMBO_POINTS.map(() => 0), coins: 0, letters: 0, secrets: 0, hits: 0, softs: 0, puffs: 0, remainingMs: TIME_LIMIT_MS,
+  combos: COMBO_POINTS.map(() => 0), coins: 0, letters: 0, secrets: 0, photos: 0, hits: 0, softs: 0, puffs: 0, remainingMs: TIME_LIMIT_MS,
 })
 
 /** 残り時間による倍率。画面の表示(0.1秒単位)で判定 */
@@ -56,6 +58,7 @@ export function scoreOf(s: Stats) {
     s.coins * POINTS.coin +
     s.letters * POINTS.letter +
     s.secrets * POINTS.secret +
+    s.photos * POINTS.photo +
     (complete ? POINTS.allLetters : 0)
   const multiplier = timeMultiplier(s.remainingMs)
   // 1.3 倍などの小数誤差を避けるため、10倍した整数で計算
@@ -72,10 +75,10 @@ const RIDERS = ENEMIES.filter((e) => e.kind === 'rider').length
 /** ステージ上ありえない成績なら null */
 export function parseStats(input: unknown): Stats | null {
   if (typeof input !== 'object' || input === null) return null
-  const { combos, coins, letters, secrets, hits, softs, puffs, remainingMs } = input as Record<string, unknown>
+  const { combos, coins, letters, secrets, photos, hits, softs, puffs, remainingMs } = input as Record<string, unknown>
   if (!Array.isArray(combos) || combos.length !== COMBO_POINTS.length || !combos.every(isCount)) return null
-  if (![coins, letters, secrets, hits, softs, puffs, remainingMs].every(isCount)) return null
-  const s = { combos, coins, letters, secrets, hits, softs, puffs, remainingMs } as Stats
+  if (![coins, letters, secrets, photos, hits, softs, puffs, remainingMs].every(isCount)) return null
+  const s = { combos, coins, letters, secrets, photos, hits, softs, puffs, remainingMs } as Stats
   const possible =
     // 段階は1つずつしか上がらない
     combos.every((count, i) => i === 0 || count <= combos[i - 1]) &&
@@ -83,6 +86,7 @@ export function parseStats(input: unknown): Stats | null {
     s.coins <= COINS.length &&
     s.letters <= LETTERS.length &&
     s.secrets <= SECRETS &&
+    s.photos <= PHOTO_MAX &&
     s.softs <= 1 &&
     s.puffs <= 1 &&
     s.hits < 1000 &&

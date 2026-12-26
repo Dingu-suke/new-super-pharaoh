@@ -13,6 +13,7 @@ test('点数は残り時間とボーナスの合計', () => {
   const s = scoreOf({ ...base, combos, coins: 10, letters: 1, secrets: 1 })
   assert.deepEqual([s.time, s.bonus, s.total], [4056, 500 + 400 + 300 + 200 + 200 + 500, 6156])
   assert.equal(scoreOf({ ...base, letters: 6 }).bonus, 1200 + 2000)
+  assert.equal(scoreOf({ ...base, photos: 10 }).bonus, 3000)
 })
 
 test('残り時間の倍率', () => {
@@ -28,7 +29,7 @@ test('ありえない成績は拒否', () => {
   assert.ok(parseStats({ ...base, combos }))
   for (const bad of [
     { combos: [1] }, { combos: [0, 1, 0, 0, 0, 0, 0, 0] }, { combos: [999, 0, 0, 0, 0, 0, 0, 0] },
-    { combos: 'x' }, { combos: [1.5, 0, 0, 0, 0, 0, 0, 0] }, { coins: 9999 }, { letters: 7 }, { secrets: 3 },
+    { combos: 'x' }, { combos: [1.5, 0, 0, 0, 0, 0, 0, 0] }, { coins: 9999 }, { letters: 7 }, { secrets: 3 }, { photos: 11 }, { photos: undefined },
     { hits: 1000 }, { softs: 2 }, { puffs: 2 }, { puffs: undefined }, { remainingMs: 0 }, { remainingMs: 155_000 }, { remainingMs: -1 }, { coins: '1' },
   ]) assert.equal(parseStats({ ...base, ...bad }), null, JSON.stringify(bad))
   assert.equal(parseStats(null), null)

@@ -65,6 +65,8 @@ export class PhotoGroup {
   private x = WAIT_X
   private poseMs = 0
   private redMs = 0
+  /** 撮影の輪の中に主人公が立っている */
+  joined = false
 
   constructor(scene: Phaser.Scene) {
     this.people = TOURISTS.map((_, i) => {
@@ -97,6 +99,7 @@ export class PhotoGroup {
     const body = this.blocker.body as Phaser.Physics.Arcade.Body
     // 体の中に主人公がいる間は、閉じ込めないよう壁にしない
     const inside = player.right > PHOTO_X - GROUP_WIDTH / 2 && player.left < PHOTO_X + GROUP_WIDTH / 2 && player.bottom > GROUND_Y - 116
+    this.joined = posing && inside && !body.enable
     if (!posing) body.enable = false
     else if (!body.enable && !inside) body.enable = true
 

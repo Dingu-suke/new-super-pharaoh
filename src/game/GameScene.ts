@@ -1,9 +1,9 @@
 import Phaser from 'phaser'
 import {
   ARENA_COL, BOARD_STOMPS, BOSS_HP, CHECKPOINTS, COINS, COLS, CROSSING, DAMAGE, EDITORS, EDITOR_SPOTS, ENEMIES, GROUND_ROW, HACHI_COL, HACHI_WAIT_MS,
-  INVINCIBLE_MS, LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, PUFF, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type Editor, type EnemyKind,
+  INVINCIBLE_MS, LETTERS, OBSTACLES, PHOTO_MAX, PHPS, PLACES, PLATFORMS, PUFF, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type Editor, type EnemyKind,
 } from '../shared/level.ts'
-import { ONE_UP, emptyStats, type Stats } from '../shared/score.ts'
+import { ONE_UP, POINTS, emptyStats, type Stats } from '../shared/score.ts'
 import { Boss, type Held } from './Boss.ts'
 import { Crowd, PhotoGroup } from './Crowd.ts'
 import { DOT, makeText } from './art/draw.ts'
@@ -59,6 +59,8 @@ const FALL_EXTRA_GRAVITY = 800
 const DIVE_SPEED = 1300
 /** ドカンに沈む時間 */
 const PIPE_MS = 420
+/** これだけ離れてから触れ直すと、次の写り込みになる */
+const PHOTO_INTERVAL_MS = 200
 /** 人混みの中での速さの割合 */
 const CROWD_SLOW = 0.5
 const COYOTE_MS = 90
@@ -143,6 +145,8 @@ export class GameScene extends Phaser.Scene {
   private sinkMs = 0
   private crowd!: Crowd
   private photo!: PhotoGroup
+  /** 観光客に最後に触れていた時刻 */
+  private photoTouchedAt = -Infinity
   private furthestX = 0
 
   private enemies: Enemy[] = []
@@ -334,6 +338,7 @@ export class GameScene extends Phaser.Scene {
     this.crowd.update(now, delta, green)
     const { left, top, width, height } = this.player.body as Body
     this.photo.update(now, delta, green, new Phaser.Geom.Rectangle(left, top, width, height))
+    if (this.photo.joined) this.photobomb()
     this.updateTaxis(delta, green)
     this.updateEnemies(now)
     if (this.freezeMs <= 0) this.boss.updateVims(delta, this.player)
@@ -634,14 +639,27 @@ export class GameScene extends Phaser.Scene {
     } else if (now - this.stompedAt > 200) this.hurt()
   }
 
-  /** 上から乗ると跳ねて、写真に写り込む */
+  /** 触れるか踏むたびに、写真に写り込む。触れ続けている間は1回と数える */
+  private photobomb() {
+    if (this.finished) return
+    const now = this.time.now
+    if (now - this.photoTouchedAt > PHOTO_INTERVAL_MS) {
+      const scored = this.stats.photos < PHOTO_MAX
+      if (scored) this.stats.photos++
+      this.popup(this.player.x, this.player.y - 100, scored ? `写り込み +${POINTS.photo}` : '写り込み')
+      play(scored ? 'letter' : 'coin')
+    }
+    this.photoTouchedAt = now
+  }
+
   private touchPhotoGroup() {
+    this.photobomb()
     const body = this.player.body as Body
+    // 上から乗ると跳ねる
     if (!body.touching.down) return
     body.setVelocityY(controls.jumpHeld ? -1150 : -820)
     this.diving = false
     this.stompedAt = this.time.now
-    this.popup(this.player.x, this.player.y - 100, '写り込み')
     play('bounce')
   }
 

@@ -31,6 +31,8 @@ export const SIGNAL = { redMs: 4500, greenMs: 3500 }
 
 /** 横断歩道の真ん中で、観光客が集合写真を撮る位置 */
 export const PHOTO_COL = 38
+/** 写り込みで点が入る回数。信号を待ち続けて稼ぐのを防ぐ */
+export const PHOTO_MAX = 10
 
 /**
  * シブチカ。駅前のドカンに乗って下を押すと入り、交差点の下を抜けて A6a 出口へ出る近道。
