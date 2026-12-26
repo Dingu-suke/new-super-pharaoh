@@ -1,0 +1,16 @@
+{
+  "name": "new-super-pharaoh",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "new-super-pharaoh",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
