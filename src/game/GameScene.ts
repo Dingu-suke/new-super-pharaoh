@@ -4,7 +4,7 @@ import {
   LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type EnemyKind,
 } from '../shared/level.ts'
 import { ONE_UP, emptyStats, type Stats } from '../shared/score.ts'
-import { Boss } from './Boss.ts'
+import { Boss, type Held } from './Boss.ts'
 import { Crowd, PhotoGroup } from './Crowd.ts'
 import { DOT, makeText } from './art/draw.ts'
 import { TILES, createItems } from './art/items.ts'
@@ -19,8 +19,8 @@ export type Hud = {
   place: string
   letters: string
   bossHp: number | null
-  /** 投げられる VS Code を持っているか */
-  carrying: boolean
+  /** ボス戦で拾って、手に持っているもの */
+  held: Held | null
   /** 持っている PHP の数 */
   phps: number
   /** ダメージの回数 */
@@ -84,7 +84,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, carrying: false, phps: 0, hits: 0, onPipe: false,
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, phps: 0, hits: 0, onPipe: false,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -116,7 +116,7 @@ export class GameScene extends Phaser.Scene {
   private diving = false
   private trailTimer = 0
   private chain = 0
-  private carrying = false
+  private held: Held | null = null
   private phps = 0
   private inArena = false
   /** シブチカを通行中 */
@@ -277,17 +277,14 @@ export class GameScene extends Phaser.Scene {
     })
     physics.add.overlap(this.player, this.boss.sprite, () => { if (!this.boss.stunned) this.hurt() })
     physics.add.overlap(this.player, this.boss.items, (_, item) => {
-      if (this.finished || this.carrying) return
-      ;(item as Sprite).destroy()
-      this.carrying = true
-      this.hint.setVisible(false)
-      play('pickup')
+      this.pickUpItem(item as Sprite)
     })
     physics.add.overlap(this.throws, this.boss.vims, (_, vim) => (vim as Sprite).destroy())
     physics.add.overlap(this.boss.sprite, this.throws, (_, thrown) => {
       const { x, y, texture } = thrown as Sprite
       ;(thrown as Sprite).destroy()
-      this.hitBoss(x, y, texture.key as keyof typeof DAMAGE)
+      if (texture.key === 'vim-item') this.healBoss(x, y)
+      else this.hitBoss(x, y, texture.key as keyof typeof DAMAGE)
     })
   }
 
@@ -307,7 +304,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.finished && this.freezeMs <= 0) {
       this.updatePlayer(now, delta)
       this.updateSecrets(delta, green)
-      if (this.inArena) this.boss.update(delta, this.player.x, this.carrying)
+      if (this.inArena) this.boss.update(delta, this.player.x, this.held)
     }
     this.crowd.update(now, delta, green)
     const { left, top, width, height } = this.player.body as Body
@@ -334,7 +331,7 @@ export class GameScene extends Phaser.Scene {
       place: this.under ? SUBWAY.name : this.inArena ? PLACES[PLACES.length - 1].name : PLACES.filter((p) => p.col <= col && p.col < ARENA_COL).pop()!.name,
       letters: this.letters,
       bossHp: this.inArena ? this.boss.hp : null,
-      carrying: this.carrying,
+      held: this.held,
       phps: this.phps,
       hits: this.stats.hits,
       onPipe: this.onPipe(),
@@ -397,7 +394,7 @@ export class GameScene extends Phaser.Scene {
     }
     body.setGravityY(body.velocity.y > 0 ? FALL_EXTRA_GRAVITY : 0)
 
-    const canThrow = this.carrying || (this.phps > 0 && now - this.thrownAt > PHP_INTERVAL_MS)
+    const canThrow = this.held !== null || (this.phps > 0 && now - this.thrownAt > PHP_INTERVAL_MS)
     if (isBuffered('throw') && this.inArena && canThrow) {
       consume('throw')
       this.throwItem(now)
@@ -762,10 +759,21 @@ export class GameScene extends Phaser.Scene {
 
   // ---- ボス ----
 
-  /** VS Code を優先し、なければ PHP を投げる */
+  /** VS Code を持っている間は、Vim に触れても拾わない */
+  private pickUpItem(item: Sprite) {
+    const landed = (item.body as Body).blocked.down
+    const picked: Held = item.texture.key === 'vscode' ? 'vscode' : 'vim'
+    if (this.finished || this.held === 'vscode' || this.held === picked || (picked === 'vim' && !landed)) return
+    item.destroy()
+    this.held = picked
+    this.hint.setVisible(false)
+    play('pickup')
+  }
+
+  /** 手に持っているものを優先し、なければ PHP を投げる */
   private throwItem(now: number) {
-    const key = this.carrying ? 'vscode' : 'php'
-    if (this.carrying) this.carrying = false
+    const key = this.held === 'vscode' ? 'vscode' : this.held === 'vim' ? 'vim-item' : 'php'
+    if (this.held) this.held = null
     else this.phps--
     this.thrownAt = now
     const thrown = this.throws.create(this.player.x, this.player.y - 20, key) as Sprite
@@ -774,13 +782,20 @@ export class GameScene extends Phaser.Scene {
     play('kick')
   }
 
+  private healBoss(x: number, y: number) {
+    if (this.finished) return
+    this.burst('heal', x, y, 10)
+    this.popup(this.boss.sprite.x - 170, GROUND_Y - 190, '体力回復', '#7dffa8')
+    this.boss.heal()
+  }
+
   private hitBoss(x: number, y: number, item: keyof typeof DAMAGE) {
     if (this.finished) return
     this.burst('spark', x, y, 16)
     this.cameras.main.shake(220, 0.016)
     if (this.boss.hit(this.time.now, DAMAGE[item], item === 'php' ? 'php...' : 'E37!')) this.clear()
     else {
-      if (item === 'php') this.boss.stun(this.carrying)
+      if (item === 'php') this.boss.stun(this.held)
       this.freeze(90)
     }
   }
@@ -880,7 +895,7 @@ export class GameScene extends Phaser.Scene {
     this.headView
       .setPosition(x + (PLAYER_HEAD.x + lean) * this.facing, y + PLAYER_HEAD.y + bob)
       .setFlipX(this.facing < 0).setAlpha(alpha)
-    this.carryView.setVisible(this.carrying).setPosition(x, y - 156)
+    this.carryView.setVisible(this.held !== null).setTexture(this.held === 'vim' ? 'vim-item' : 'vscode').setPosition(x, y - 156)
 
     this.trailTimer -= delta
     if (Math.abs(body.velocity.x) > WALK_SPEED + 60 && this.trailTimer <= 0) {
@@ -917,7 +932,7 @@ export class GameScene extends Phaser.Scene {
     return {
       under: this.under, photo: this.photo.blocking,
       x: this.player.x, y: this.player.y, inArena: this.inArena, bossHp: this.boss.hp, bossState: this.boss.state,
-      pattern: this.boss.pattern, carrying: this.carrying, phps: this.phps, stats: { ...this.stats, combos: [...this.stats.combos] }, finished: this.finished,
+      pattern: this.boss.pattern, held: this.held, phps: this.phps, stats: { ...this.stats, combos: [...this.stats.combos] }, finished: this.finished,
       grounded: (this.player.body as Body).blocked.down, letters: this.letters, elapsedMs: this.elapsedMs,
       items: list(this.boss.items), vims: list(this.boss.vims), taxis: list(this.taxis),
       enemies: this.enemies.map((e) => ({ kind: e.kind, mode: e.mode, x: e.sprite.x, y: e.sprite.y })),

@@ -29,7 +29,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
   useEffect(() => { if (inBoss) music.current?.toBoss() }, [inBoss])
 
   const seconds = Math.floor(hud.remainingMs / 100) / 10
-  const canThrow = inBoss && (hud.carrying || hud.phps > 0)
+  const canThrow = inBoss && (hud.held !== null || hud.phps > 0)
 
   return (
     <main className="play">
@@ -57,7 +57,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
         )}
         {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
         {hud.onPipe && <p className="key-hint">↓ か S キーでシブチカへ</p>}
-        {canThrow && <p className="key-hint">E キーで投げる</p>}
+        {canThrow && <p className="key-hint">E キーで{hud.held === 'vim' && ' Vim を'}投げる</p>}
       </div>
       <TouchLayer canThrow={canThrow} onPipe={hud.onPipe} />
     </main>

@@ -67,6 +67,12 @@ export function createItems(scene: TextureHost) {
   make(scene, 'tiles', TILE * 10, TILE, drawTiles, {})
   make(scene, 'vim', 76, 76, (c) => drawVim(c, 38, 38))
   make(scene, 'vscode', 60, 60, drawVsCode)
+  // 拾えるほうの Vim。飛んでくる弾と見分けられるよう、VS Code と同じ白い枠
+  make(scene, 'vim-item', 60, 60, (c, w, h) => {
+    box(c, '#fff', 0, 0, w, h, 14)
+    poly(c, '#24a148', [30, 5, 55, 30, 30, 55, 5, 30])
+    label(c, 'V', '#fff', 29, 30)
+  })
 
   for (const step of [0, 1]) {
     make(scene, `bug${step}`, 64, 52, (c) => {
@@ -164,5 +170,6 @@ export function createItems(scene: TextureHost) {
     })
   }
   make(scene, 'dust', 20, 20, (c) => oval(c, '#e6e9f2', 10, 10, 9))
+  make(scene, 'heal', 22, 22, (c) => { box(c, '#7dffa8', 8, 0, 6, 22); box(c, '#7dffa8', 0, 8, 22, 6) })
   make(scene, 'spark', 14, 14, (c) => box(c, '#ffe27a', 0, 0, 14, 14, 3))
 }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { ARENA_COL, BOSS_HP, GROUND_ROW, STUN_MS, TILE } from '../shared/level.ts'
+import { ARENA_COL, BOSS_HP, GROUND_ROW, STUN_MS, TILE, VIM_HEAL } from '../shared/level.ts'
 import { DOT, makeBubble } from './art/draw.ts'
 import { BOSS_HEAD } from './art/people.ts'
 import { play } from './sound.ts'
@@ -21,7 +21,12 @@ const FANS: Record<Exclude<Pattern, ':wq!'>, number[]> = {
 const VIM_SPEED = 230
 const FIRE_MS = 500
 const LOB = { gravity: 620, speed: 620, gap: 220 }
-const VSCODE_DROPS = [6.5, 3, 12.5, 9.5]
+/** 落とす列。2回目からは、まぎらわしい Vim も一緒に落ちる */
+const DROPS: { vscode: number; vim?: number }[] = [
+  { vscode: 6.5 }, { vscode: 3, vim: 7 }, { vscode: 11.5, vim: 9 }, { vscode: 9.5, vim: 5.5 }, { vscode: 6.5, vim: 3 },
+]
+
+export type Held = 'vscode' | 'vim'
 
 export class Boss {
   readonly sprite: Sprite
@@ -67,7 +72,7 @@ export class Boss {
     this.say('Vimはいいぞ')
   }
 
-  update(delta: number, playerX: number, carrying: boolean) {
+  update(delta: number, playerX: number, held: Held | null) {
     if (this.stunMs > 0) {
       this.stunMs -= delta
       if (this.stunMs <= 0) this.bubble.setVisible(false)
@@ -92,7 +97,7 @@ export class Boss {
       this.timer = 2800 - rage * 250
       this.turn++
       this.bubble.setVisible(false)
-      if (!carrying && this.items.countActive() === 0) this.dropVsCode()
+      this.dropItems(held)
     }
   }
 
@@ -130,10 +135,25 @@ export class Boss {
     }
   }
 
-  private dropVsCode() {
-    const col = VSCODE_DROPS[this.drops++ % VSCODE_DROPS.length]
-    const item = this.items.create(ARENA_X + col * TILE, -40, 'vscode') as Sprite
+  /** VS Code が残っていなければ補充。Vim を持っていても、VS Code に持ち替えられる */
+  private dropItems(held: Held | null) {
+    const items = [...this.items.getChildren()] as Sprite[]
+    if (held === 'vscode' || items.some((item) => item.texture.key === 'vscode')) return
+    const { vscode, vim } = DROPS[this.drops++ % DROPS.length]
+    this.drop('vscode', vscode)
+    for (const item of items.filter((item) => item.texture.key === 'vim-item')) item.destroy()
+    if (vim !== undefined && held === null) this.drop('vim-item', vim)
+  }
+
+  private drop(key: string, col: number) {
+    const item = this.items.create(ARENA_X + col * TILE, -40, key) as Sprite
     item.setScale(DOT).setDepth(4).setMaxVelocity(0, 700)
+  }
+
+  heal() {
+    this.hp = Math.min(BOSS_HP, this.hp + VIM_HEAL)
+    if (!this.stunned) this.say('Vimはいいぞ')
+    play('heal')
   }
 
   /** 倒したら true */
@@ -156,11 +176,11 @@ export class Boss {
   }
 
   /** しびれている間は何もできない。その隙に VS Code を拾って当てられる */
-  stun(carrying: boolean) {
+  stun(held: Held | null) {
     this.stunMs = STUN_MS
     this.say('ビリビリ')
     play('zap')
-    if (!carrying && this.items.countActive() === 0) this.dropVsCode()
+    this.dropItems(held)
   }
 
   private say(text: string) {

@@ -54,6 +54,7 @@ const SOUNDS = {
   shot: { type: 'square', notes: [[700, 180, 0, 0.09]] },
   pickup: { type: 'triangle', notes: [[520, 520, 0, 0.07], [780, 780, 0.07, 0.07], [1040, 1040, 0.14, 0.14]] },
   bossHit: { type: 'sawtooth', notes: [[600, 60, 0, 0.45]] },
+  heal: { type: 'triangle', notes: [[392, 392, 0, 0.1], [523, 523, 0.1, 0.1], [784, 784, 0.2, 0.25]] },
   zap: { type: 'sawtooth', notes: [[90, 900, 0, 0.08], [900, 90, 0.09, 0.08], [90, 900, 0.18, 0.08], [900, 90, 0.27, 0.14]] },
   clear: {
     type: 'square',

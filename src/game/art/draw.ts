@@ -177,11 +177,11 @@ export function limb(c: Ctx, color: string, width: number, x: number, y: number,
   return { x: endX, y: endY }
 }
 
-export function drawVim(c: Ctx, x: number, y: number, size = 76) {
+export function drawVim(c: Ctx, x: number, y: number, size = 76, scale = 1) {
   const h = size / 2
   poly(c, '#0b5c2b', [x, y - h, x + h, y, x, y + h, x - h, y])
   poly(c, '#24a148', [x, y - h + 8, x + h - 8, y, x, y + h - 8, x - h + 8, y])
-  label(c, 'Vim', '#fff', x, y)
+  label(c, 'Vim', '#fff', x, y, scale)
 }
 
 /** ゲーム中に出す文字。白文字に濃いふちどり */
