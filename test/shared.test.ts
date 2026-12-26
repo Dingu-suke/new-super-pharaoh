@@ -28,19 +28,19 @@ test('ありえない成績は拒否', () => {
   for (const bad of [
     { combos: [1] }, { combos: [0, 1, 0, 0, 0, 0, 0, 0] }, { combos: [999, 0, 0, 0, 0, 0, 0, 0] },
     { combos: 'x' }, { combos: [1.5, 0, 0, 0, 0, 0, 0, 0] }, { coins: 9999 }, { letters: 7 }, { secrets: 3 },
-    { hits: 1000 }, { softs: 2 }, { remainingMs: 0 }, { remainingMs: 125_000 }, { remainingMs: -1 }, { coins: '1' },
+    { hits: 1000 }, { softs: 2 }, { remainingMs: 0 }, { remainingMs: 155_000 }, { remainingMs: -1 }, { coins: '1' },
   ]) assert.equal(parseStats({ ...base, ...bad }), null, JSON.stringify(bad))
   assert.equal(parseStats(null), null)
 })
 
 test('ダメージは時間を減らさず、回数ぶん点数から引く', () => {
-  assert.equal(playedMs({ ...base, remainingMs: 40_000, hits: 2 }), 110_000)
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, hits: 2 }), 140_000)
   assert.equal(scoreOf({ ...base, hits: 3 }).total, scoreOf(base).total - 600)
   assert.equal(scoreOf({ ...base, hits: 99 }).total, 0)
 })
 
 test('買い物で増えた時間は、遊んだ時間に数える', () => {
-  assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1 }), 115_000)
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1 }), 145_000)
 })
 
 test('名前と期', () => {
