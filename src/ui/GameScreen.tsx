@@ -42,6 +42,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
             {LETTERS.map(({ char }) => <i key={char} className={hud.letters.includes(char) ? 'on' : ''}>{char}</i>)}
             {hud.phps > 0 && <b aria-label={`PHP ${hud.phps}個`}>php×{hud.phps}</b>}
             {hud.invincibleMs > 0 && <b className="invincible">無敵 {Math.ceil(hud.invincibleMs / 1000)}</b>}
+            {hud.guarded && <b className="guarded">シュー</b>}
             <span className="hits">ダメージ {hud.hits}</span>
           </span>
           <span className={seconds < 10 ? 'time danger' : 'time'}>{seconds.toFixed(1)}</span>

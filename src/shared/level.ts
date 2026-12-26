@@ -102,7 +102,7 @@ export const COINS: { col: number; row: number }[] = [
   ...coinRow(3, 80, 5), ...coinRow(5, 87, 3), ...coinRow(3, 91, 4), ...coinRow(6, 104, 5),
   ...coinRow(3, 109, 5), ...coinRow(5, 117, 3), ...coinRow(3, 120, 4), ...coinRow(7, 125, 4),
   ...coinRow(6, 133, 5), ...coinRow(3, 138, 4), ...coinRow(6, 155, 5),
-  ...coinRow(ROWS + 7, 31, 4), ...coinRow(ROWS + 6, 38, 4), ...coinRow(ROWS + 7, 45, 4),
+  ...coinRow(ROWS + 8, 30, 4), ...coinRow(ROWS + 5, 34, 4), ...coinRow(ROWS + 8, 45, 4),
 ]
 
 /** ひさじゅが苦手な PHP。拾っておくとボス戦で投げられる */
@@ -122,6 +122,12 @@ export const SAKURA_HP = 3
 
 /** IKEA の50円ソフトクリーム。売り場の前で立ち止まると買えて、時間が増える(1回だけ) */
 export const SOFT = { col: 144.5, buyMs: 900, gainMs: 5000 }
+
+/**
+ * シブチカの「ビムーノパパ」のシュークリーム。取ると時間が増え、ダメージを1回だけ身代わりに受ける。
+ * shop は店の左端の列。
+ */
+export const PUFF = { shop: 38, col: 40.5, row: ROWS + 7, gainMs: 10_000 }
 
 /** 街に散らばった文字。全部集めるとボーナス */
 export const LETTERS = [

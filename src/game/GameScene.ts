@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import {
   ARENA_COL, BOARD_STOMPS, BOSS_HP, CHECKPOINTS, COINS, COLS, CROSSING, DAMAGE, EDITORS, EDITOR_SPOTS, ENEMIES, GROUND_ROW, HACHI_COL, HACHI_WAIT_MS,
-  INVINCIBLE_MS, LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type Editor, type EnemyKind,
+  INVINCIBLE_MS, LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, PUFF, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type Editor, type EnemyKind,
 } from '../shared/level.ts'
 import { ONE_UP, emptyStats, type Stats } from '../shared/score.ts'
 import { Boss, type Held } from './Boss.ts'
@@ -29,6 +29,8 @@ export type Hud = {
   hits: number
   /** 無敵の残り時間 */
   invincibleMs: number
+  /** シュークリームを持っていて、次のダメージを防げる */
+  guarded: boolean
   /** ドカンの上にいて、下を押すと入れる */
   onPipe: boolean
 }
@@ -89,7 +91,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, discarding: false, phps: 0, hits: 0, invincibleMs: 0, onPipe: false,
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, discarding: false, phps: 0, hits: 0, invincibleMs: 0, guarded: false, onPipe: false,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -109,11 +111,16 @@ export class GameScene extends Phaser.Scene {
   private bodyView!: Phaser.GameObjects.Image
   private headView!: Phaser.GameObjects.Image
   private carryView!: Phaser.GameObjects.Image
+  private puffView!: Phaser.GameObjects.Image
   private hint!: Phaser.GameObjects.Image
   private facing: 1 | -1 = 1
   private groundedAt = -Infinity
   private wasGrounded = true
   private hurtAt = -Infinity
+  /** シュークリームを持っている */
+  private guarded = false
+  /** シュークリームが身代わりになった時刻 */
+  private guardedAt = -Infinity
   private stompedAt = -Infinity
   private thrownAt = -Infinity
   private runMs = 0
@@ -228,6 +235,7 @@ export class GameScene extends Phaser.Scene {
     this.bodyView = this.add.image(x, GROUND_Y, 'player-idle').setOrigin(0.5, 1).setScale(DOT).setDepth(5)
     this.headView = this.add.image(x, 0, 'player-head').setScale(DOT).setDepth(6)
     this.carryView = this.add.image(0, 0, 'vscode').setScale(DOT).setDepth(7).setVisible(false)
+    this.puffView = this.add.image(0, 0, 'puff').setScale(DOT).setDepth(4).setVisible(false)
   }
 
   private createEnemies() {
@@ -266,6 +274,7 @@ export class GameScene extends Phaser.Scene {
     for (const { col, row } of COINS) addPickup('coin', col, row)
     for (const { char, col, row } of LETTERS) addPickup(`letter-${char}`, col, row).setData('char', char)
     for (const { col, row } of PHPS) addPickup('php', col, row).setData('php', true)
+    addPickup('puff', PUFF.col, PUFF.row).setData('puff', true)
     for (const { key, col, row } of EDITOR_SPOTS) addPickup(key, col, row).setData('editor', key)
     physics.add.overlap(this.player, pickups, (_, item) => this.pickUp(item as Sprite))
 
@@ -350,6 +359,7 @@ export class GameScene extends Phaser.Scene {
       phps: this.phps,
       hits: this.stats.hits,
       invincibleMs: this.invincibleMs,
+      guarded: this.guarded,
       onPipe: this.onPipe(),
     })
   }
@@ -503,7 +513,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fall() {
-    this.hurtAt = -Infinity
     this.hurt(true)
     if (this.finished) return
     const col = CHECKPOINTS.filter((c) => c * TILE <= this.furthestX).pop()!
@@ -551,6 +560,16 @@ export class GameScene extends Phaser.Scene {
     this.popup(this.player.x, this.player.y - 190, `+${SOFT.gainMs / 1000}秒`, '#7dffa8')
     this.burst('spark', this.player.x, this.player.y - 90, 10)
     play('pickup')
+  }
+
+  private eatPuff() {
+    this.stats.puffs++
+    this.stats.remainingMs += PUFF.gainMs
+    this.guarded = true
+    this.popup(this.player.x, this.player.y - 150, `+${PUFF.gainMs / 1000}秒`, '#7dffa8')
+    this.popup(this.player.x, this.player.y - 105, 'ダメージ1回無効')
+    this.burst('spark', this.player.x, this.player.y - 40, 14)
+    play('heal')
   }
 
   private secret(message: string) {
@@ -614,7 +633,9 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = item
     const php = item.getData('php') as boolean | undefined
     const editor = item.getData('editor') as Editor | undefined
+    const puff = item.getData('puff') as boolean | undefined
     item.destroy()
+    if (puff) return this.eatPuff()
     if (editor) return this.becomeInvincible(editor)
     if (php) {
       this.phps++
@@ -775,10 +796,21 @@ export class GameScene extends Phaser.Scene {
     return step + 1
   }
 
-  /** ダメージを受けたら true。落下だけは無敵中も数える */
+  /** ダメージの直後で、続けて当たらない状態 */
+  private isSafe = (now: number) => now - Math.max(this.hurtAt, this.guardedAt) < HURT_SAFE_MS
+
+  /** 当たったら true。落下だけは、無敵やシュークリームでも防げない */
   private hurt(fell = false) {
     const now = this.time.now
-    if (this.finished || now - this.hurtAt < HURT_SAFE_MS || (this.invincibleMs > 0 && !fell)) return false
+    if (this.finished || (!fell && (this.isSafe(now) || this.invincibleMs > 0))) return false
+    if (this.guarded && !fell) {
+      this.guarded = false
+      this.guardedAt = now
+      this.popup(this.player.x, this.player.y - 90, 'シュークリームが身代わり', '#ffe7b0')
+      this.burst('cream', this.puffView.x, this.puffView.y, 14)
+      play('bounce')
+      return true
+    }
     this.hurtAt = now
     this.stats.hits++
     this.runMs = 0
@@ -939,7 +971,7 @@ export class GameScene extends Phaser.Scene {
     const pose = this.playerPose(now)
     const x = snap(this.player.x)
     const y = snap(body.bottom)
-    const alpha = now - this.hurtAt < HURT_SAFE_MS && !this.finished && Math.floor(now / 80) % 2 ? 0.35 : 1
+    const alpha = this.isSafe(now) && !this.finished && Math.floor(now / 80) % 2 ? 0.35 : 1
     const bob = pose.startsWith('run') ? (Math.floor(this.runDistance / 68) % 2) * DOT * 2 : pose === 'idle' ? (Math.floor(now / 420) % 2) * DOT : 0
     const lean = pose.startsWith('run') ? 8 : pose === 'hurt' ? -8 : pose === 'throw' ? 8 : 0
     this.bodyView.setTexture(`player-${pose}`).setPosition(x, y).setFlipX(this.facing < 0).setAlpha(alpha)
@@ -948,6 +980,8 @@ export class GameScene extends Phaser.Scene {
       .setFlipX(this.facing < 0).setAlpha(alpha)
     this.tintPlayer(now)
     this.carryView.setVisible(this.held !== null).setTexture(this.held === 'vim' ? 'vim-item' : 'vscode').setPosition(x, y - 156)
+    // 主人公の後ろを、ふわふわついてくる
+    this.puffView.setVisible(this.guarded).setPosition(x - 58 * this.facing, snap(y - 96 + Math.sin(now / 260) * 8))
 
     this.trailTimer -= delta
     if (Math.abs(body.velocity.x) > WALK_SPEED + 60 && this.trailTimer <= 0) {
@@ -994,7 +1028,7 @@ export class GameScene extends Phaser.Scene {
   debugState() {
     const list = (group: Phaser.Physics.Arcade.Group) => (group.getChildren() as Sprite[]).map(({ x, y }) => ({ x, y }))
     return {
-      under: this.under, photo: this.photo.blocking,
+      under: this.under, guarded: this.guarded, photo: this.photo.blocking,
       x: this.player.x, y: this.player.y, inArena: this.inArena, bossHp: this.boss.hp, bossState: this.boss.state,
       pattern: this.boss.pattern, held: this.held, phps: this.phps, stats: { ...this.stats, combos: [...this.stats.combos] }, finished: this.finished,
       grounded: (this.player.body as Body).blocked.down, letters: this.letters, elapsedMs: this.elapsedMs,

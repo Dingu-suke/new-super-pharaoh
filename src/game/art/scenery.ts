@@ -1,8 +1,9 @@
 import type Phaser from 'phaser'
 import {
-  ARENA_COL, COLS, CROSSING, GAPS, GROUND_ROW, HACHI_COL, OBSTACLES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, type Platform,
+  ARENA_COL, COLS, CROSSING, GAPS, GROUND_ROW, HACHI_COL, OBSTACLES, PLATFORMS, PUFF, ROWS, SOFT, SUBWAY, TILE, type Platform,
 } from '../../shared/level.ts'
 import { DOT, INK, box, label, make, oval, poly, vertical, type Ctx, type Draw, type TextureHost } from './draw.ts'
+import { drawPuff } from './items.ts'
 
 const GROUND_Y = GROUND_ROW * TILE
 const VIEW_H = ROWS * TILE
@@ -149,10 +150,11 @@ const drawPipe = (flip: boolean): Draw => (c, w, h) => {
 
 /** ドカンの上に浮かぶ案内 */
 const drawPipeSign: Draw = (c, w) => {
-  box(c, '#fff', 0, 0, w, 58, 8)
+  box(c, '#fff', 0, 0, w, 98, 8)
   box(c, '#1b4fa8', 5, 5, w - 10, 48, 6)
   label(c, 'シブチカ', WHITE, w / 2, 29)
-  poly(c, YELLOW, [w / 2 - 10, 64, w / 2 + 10, 64, w / 2 + 10, 80, w / 2 + 24, 80, w / 2, 104, w / 2 - 24, 80, w / 2 - 10, 80])
+  label(c, 'シュー+10秒', '#b0303a', w / 2, 75)
+  poly(c, YELLOW, [w / 2 - 10, 104, w / 2 + 10, 104, w / 2 + 10, 120, w / 2 + 24, 120, w / 2, 144, w / 2 - 24, 120, w / 2 - 10, 120])
 }
 
 /** A6a 出口の階段 */
@@ -166,37 +168,91 @@ const drawStairs: Draw = (c, w, h) => {
   label(c, 'A6a', INK, w / 2, 27)
 }
 
-const SUBWAY_SHOPS: [name: string, color: string, light: string][] = [
-  ['くつ', '#8c3f2b', '#ffe0b0'], ['婦人服', '#ea4c93', '#ffe3ef'], ['パン', '#d9861a', '#fff0c4'],
-  ['カバン', '#2f7a63', '#dcfff0'], ['めがね', '#2367d1', '#deefff'], ['ジュース', '#e8641b', '#ffeccf'],
+/** Vim に乗っ取られ、看板も商品も変わってしまった店 */
+const SUBWAY_SHOPS: { col: number; name: string; light: string }[] = [
+  { col: 29, name: ':wq くつ', light: '#ffe0b0' },
+  { col: 32.6, name: 'dd 古本', light: '#deefff' },
+  { col: 43.4, name: 'hjkl 占い', light: '#efe0ff' },
+  { col: 46.9, name: 'yy コピー', light: '#fff0c4' },
 ]
+const VIM = { dark: '#0b5c2b', main: '#24a148', glow: '#7dffa8', screen: '#0b1a14' }
+
+const drawVimMark = (c: Ctx, x: number, y: number, size: number) => {
+  poly(c, VIM.dark, [x, y - size, x + size, y, x, y + size, x - size, y])
+  poly(c, VIM.main, [x, y - size + 6, x + size - 6, y, x, y + size - 6, x - size + 6, y])
+}
+
+/** 頭が Vim になった店員や客。目だけが光る */
+const drawVimPerson = (c: Ctx, x: number, floor: number, clothes: string, beard = false) => {
+  box(c, '#1b2340', x - 13, floor - 30, 10, 30, 2)
+  box(c, '#1b2340', x + 3, floor - 30, 10, 30, 2)
+  box(c, clothes, x - 19, floor - 78, 38, 52, 10)
+  drawVimMark(c, x, floor - 100, 32)
+  for (const dx of [-9, 9]) box(c, '#eaffef', x + dx - 3, floor - 106, 6, 8, 2)
+  if (!beard) return
+  oval(c, '#fff', x, floor - 82, 21, 14)
+  oval(c, '#fff', x, floor - 72, 13, 11)
+  oval(c, '#e8a08a', x, floor - 94, 5, 4)
+  box(c, '#b0303a', x - 6, floor - 86, 12, 4, 2)
+}
+
+/** シュークリーム屋「ビムーノパパ」。店主も Vim に支配されている */
+const drawPuffShop = (c: Ctx, x: number, floor: number) => {
+  const w = 5 * TILE, y = floor - 250
+  box(c, INK, x - 6, y - 6, w + 12, 256)
+  box(c, '#fff3cf', x, y, w, 250)
+  box(c, '#f2c230', x, y, w, 62)
+  box(c, '#fff3cf', x + 6, y + 6, w - 12, 50)
+  label(c, 'ビムーノパパ', VIM.dark, x + w / 2, y + 31)
+  for (let i = 0; i < 10; i++) box(c, i % 2 ? '#fff' : VIM.main, x + i * (w / 10), y + 62, w / 10, 22)
+  drawVimPerson(c, x + 60, floor - 44, '#fff', true)
+  // 焼きたてのケース
+  box(c, '#8a5a32', x, floor - 62, w, 62)
+  box(c, '#a87345', x, floor - 62, w, 8)
+  box(c, '#cfe6ef', x + 116, floor - 118, w - 130, 56, 4)
+  for (let i = 0; i < 4; i++) {
+    const px = x + 146 + i * 42
+    drawPuff(c, px, floor - 80, 0.62)
+  }
+  label(c, 'シュー :w', '#fff', x + w / 2, floor - 28)
+}
 
 const drawSubway: Draw = (c, w, h) => {
   const top = (SUBWAY.ceilingRow + 1 - ROWS) * TILE, floor = GROUND_Y
+  const at = (col: number) => (col - SUBWAY.from) * TILE
   box(c, '#1d2136', 0, 0, w, h)
-  box(c, '#efe8d8', TILE, top, w - TILE * 2, floor - top)
-  box(c, '#d6cdb8', TILE, top, w - TILE * 2, 14)
-  for (let x = TILE + 40; x < w - 160; x += 190) box(c, '#fff', x, top + 4, 120, 9, 3)
-  SUBWAY_SHOPS.forEach(([name, color, light], i) => {
-    const x = 4.6 * TILE + i * 3.3 * TILE, width = 3 * TILE, y = floor - 206
-    box(c, '#7d766b', x - 5, y - 5, width + 10, 211)
+  box(c, '#6d8478', TILE, top, w - TILE * 2, floor - top)
+  // 壁は Vim の画面のように、行頭の ~ で埋まっている
+  for (let y = top + 90; y < floor; y += 44) for (let x = TILE + 26; x < w - TILE; x += 96) label(c, '~', '#8fb39f', x, y)
+  box(c, '#33463d', TILE, top, w - TILE * 2, 14)
+  for (let x = TILE + 40; x < w - 160; x += 190) box(c, VIM.glow, x, top + 4, 120, 9, 3)
+
+  for (const { col, name, light } of SUBWAY_SHOPS) {
+    const x = at(col), width = 3 * TILE, y = floor - 206
+    box(c, '#3d4a48', x - 5, y - 5, width + 10, 211)
     box(c, light, x, y + 46, width, 160)
-    box(c, color, x, y, width, 50)
-    label(c, name, WHITE, x + width / 2, y + 25)
-    // 棚と商品
+    // 棚の商品は、すべて Vim に入れ替わっている
     for (const shelf of [96, 146]) {
-      for (let n = 0; n < 6; n++) box(c, [color, '#6f7894', '#c9a36a'][(n + i) % 3], x + 14 + n * 29, y + shelf - 24, 18, 24, 5)
+      for (let n = 0; n < 5; n++) drawVimMark(c, x + 24 + n * 36, y + shelf - 15, 14)
       box(c, '#a98f6e', x + 6, y + shelf, width - 12, 7)
     }
-  })
-  // 迷いやすい出口案内
-  for (const [col, text, ink] of [[8, '← A1  A6a →', INK], [17, '← A2  A6a →', INK]] as const) {
-    box(c, '#5b6078', col * TILE - 70, top, 5, 20)
-    box(c, '#5b6078', col * TILE + 70, top, 5, 20)
-    box(c, YELLOW, col * TILE - 126, top + 18, 252, 44, 5)
-    label(c, text, ink, col * TILE, top + 40)
+    box(c, VIM.dark, x - 4, y + 2, width + 8, 46, 4)
+    box(c, VIM.main, x, y + 6, width, 38, 3)
+    label(c, name, WHITE, x + width / 2, y + 25)
   }
-  const x = (SUBWAY.exit - SUBWAY.from) * TILE, left = x - 66
+  drawPuffShop(c, at(PUFF.shop), floor)
+  for (const [col, clothes] of [[36.4, '#7a4b8a'], [44.9, '#3f6fa8'], [50.2, '#8a5a32']] as const) drawVimPerson(c, at(col), floor, clothes)
+
+  // Vim の終わり方が分からず、出口の案内まで乗っ取られている
+  for (const [col, text] of [[31.5, 'A6a :q →'], [36.2, 'A6a :q! →'], [46.6, 'A6a :wq →']] as const) {
+    const x = at(col)
+    box(c, '#33463d', x - 70, top, 5, 20)
+    box(c, '#33463d', x + 70, top, 5, 20)
+    box(c, INK, x - 116, top + 16, 232, 48, 5)
+    box(c, YELLOW, x - 112, top + 20, 224, 40, 4)
+    label(c, text, INK, x, top + 40)
+  }
+  const x = at(SUBWAY.exit), left = x - 66
   box(c, '#8d94ab', left - 8, floor - 196, 148, 196)
   box(c, '#20263f', left, floor - 188, 132, 188)
   for (let i = 0; i < 7; i++) box(c, ['#8d94ab', '#7f869d', '#717890', '#646a82', '#565c74', '#494e66', '#3c4158'][i], left, floor - 20 - i * 20, 132, 14)
@@ -578,15 +634,21 @@ export class Scenery {
 
     make(scene, 'pipe', TILE * 2, TILE * 2, drawPipe(false))
     make(scene, 'pipe-down', TILE * 2, 110, drawPipe(true))
-    make(scene, 'pipe-sign', 156, 106, drawPipeSign)
+    make(scene, 'pipe-sign', 206, 146, drawPipeSign)
     make(scene, 'subway-out', 150, 190, drawStairs)
     this.place('pipe', SUBWAY.pipe, GROUND_Y, 1)
     scene.add.image(SUBWAY.arrive * TILE, (SUBWAY.ceilingRow + 1) * TILE, 'pipe-down').setOrigin(0.5, 0).setScale(DOT).setDepth(8)
-    const sign = scene.add.image((SUBWAY.pipe + 1) * TILE, 262, 'pipe-sign').setScale(DOT).setDepth(3)
+    const sign = scene.add.image((SUBWAY.pipe + 1) * TILE, 242, 'pipe-sign').setScale(DOT).setDepth(3)
     scene.tweens.add({ targets: sign, y: sign.y + 14, duration: 420, yoyo: true, repeat: -1 })
     scene.add.image(SUBWAY.exit * TILE, GROUND_Y, 'subway-out').setOrigin(0.5, 1).setScale(DOT).setDepth(-2)
     make(scene, 'subway', (SUBWAY.to - SUBWAY.from + 1) * TILE, VIEW_H, drawSubway, {})
     this.place('subway', SUBWAY.from, VIEW_H * 2, -4)
+    // 床下に、Vim のモード表示
+    make(scene, 'vim-mode', (SUBWAY.to - SUBWAY.from + 1) * TILE, 52, (c, w, h) => {
+      box(c, VIM.screen, 0, 0, w, h)
+      for (let x = 230; x < w; x += 640) label(c, '-- INSERT --', VIM.glow, x, h / 2)
+    }, {})
+    this.place('vim-mode', SUBWAY.from, VIEW_H * 2, 2)
 
     make(scene, 'soft-stand', 150, 150, drawSoftStand)
     scene.add.image(SOFT.col * TILE, GROUND_Y, 'soft-stand').setOrigin(0.5, 1).setScale(DOT).setDepth(-2)

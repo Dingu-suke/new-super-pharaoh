@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  CHECKPOINTS, COINS, CROSSING, ENEMIES, GAPS, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, ROWS, SUBWAY, isGap, signalAt,
+  CHECKPOINTS, COINS, CROSSING, ENEMIES, GAPS, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, PUFF, ROWS, SUBWAY, isGap, signalAt,
 } from '../src/shared/level.ts'
 import { emptyStats, parseKi, parseName, parseStats, playedMs, scoreOf } from '../src/shared/score.ts'
 import { shareUrl, tierOf } from '../src/shared/standing.ts'
@@ -29,7 +29,7 @@ test('ありえない成績は拒否', () => {
   for (const bad of [
     { combos: [1] }, { combos: [0, 1, 0, 0, 0, 0, 0, 0] }, { combos: [999, 0, 0, 0, 0, 0, 0, 0] },
     { combos: 'x' }, { combos: [1.5, 0, 0, 0, 0, 0, 0, 0] }, { coins: 9999 }, { letters: 7 }, { secrets: 3 },
-    { hits: 1000 }, { softs: 2 }, { remainingMs: 0 }, { remainingMs: 155_000 }, { remainingMs: -1 }, { coins: '1' },
+    { hits: 1000 }, { softs: 2 }, { puffs: 2 }, { puffs: undefined }, { remainingMs: 0 }, { remainingMs: 155_000 }, { remainingMs: -1 }, { coins: '1' },
   ]) assert.equal(parseStats({ ...base, ...bad }), null, JSON.stringify(bad))
   assert.equal(parseStats(null), null)
 })
@@ -42,6 +42,7 @@ test('ダメージは時間を減らさず、回数ぶん点数から引く', ()
 
 test('買い物で増えた時間は、遊んだ時間に数える', () => {
   assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1 }), 145_000)
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1, puffs: 1 }), 155_000)
 })
 
 test('名前と期', () => {
@@ -74,7 +75,7 @@ test('シブチカは交差点の手前から入り、渡った先に出る', ()
   // ドカンの手前に、着地と踏み切りの場所がある
   for (const col of [-2, -1, 0, 1].map((d) => SUBWAY.pipe + d)) assert.ok(!isGap(col))
   assert.ok(!CHECKPOINTS.includes(SUBWAY.pipe) && !CHECKPOINTS.includes(SUBWAY.pipe + 1))
-  for (const c of COINS.filter((c) => c.row >= ROWS)) {
+  for (const c of [...COINS.filter((c) => c.row >= ROWS), PUFF]) {
     assert.ok(c.col > SUBWAY.from && c.col < SUBWAY.to && c.row > SUBWAY.ceilingRow && c.row < SUBWAY.groundRow, JSON.stringify(c))
   }
 })

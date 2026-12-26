@@ -77,6 +77,15 @@ const EDITOR_ART: Record<Editor, Draw> = {
   },
 }
 
+/** ごつごつした皮の間から、クリームがはみ出している */
+export function drawPuff(c: Ctx, x: number, y: number, scale: number) {
+  const bump = (color: string, dx: number, dy: number, rx: number, ry: number) => oval(c, color, x + dx * scale, y + dy * scale, rx * scale, ry * scale)
+  bump('#c98236', 0, 14, 22, 10)
+  for (const dx of [-20, -8, 5, 18]) bump('#fff6cf', dx, 7, 9, 8)
+  for (const [dx, dy, r] of [[-17, -2, 11], [17, -2, 11], [-8, -11, 12], [9, -11, 12], [0, -3, 14]]) bump('#dd9a45', dx, dy, r, r * 0.9)
+  for (const [dx, dy] of [[-17, -6], [-6, -16], [11, -15], [18, -5]]) bump('#ffffff', dx, dy, 5, 3.5)
+}
+
 const board = (c: Ctx, y: number) => {
   box(c, '#35e0c2', 4, y, 66, 7, 3)
   box(c, '#1a9c88', 4, y + 5, 66, 3, 1)
@@ -164,6 +173,12 @@ export function createItems(scene: TextureHost) {
     oval(c, '#6f74b8', 46, 29, 40, 23)
     label(c, 'php', '#fff', 46, 27)
   })
+  // 粉砂糖とカスタードのシュークリーム。Vim の焼き印つき
+  make(scene, 'puff', 64, 56, (c) => {
+    drawPuff(c, 32, 30, 1)
+    poly(c, '#24a148', [32, 10, 42, 20, 32, 30, 22, 20])
+  })
+  make(scene, 'cream', 16, 16, (c) => oval(c, '#fff1b8', 8, 8, 7))
   make(scene, 'soft', 44, 76, (c) => {
     poly(c, '#e0a052', [8, 38, 36, 38, 22, 76])
     oval(c, '#fff8ea', 22, 34, 20, 11)
