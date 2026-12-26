@@ -64,6 +64,8 @@ const PHOTO_INTERVAL_MS = 200
 /** 人混みの中での速さの割合 */
 const CROWD_SLOW = 0.5
 const COYOTE_MS = 90
+/** 踏む前後のこの時間内にジャンプを押せば、大ジャンプになる */
+const BOOST_MS = 220
 /** ダメージ直後に、続けて当たらない時間 */
 const HURT_SAFE_MS = 1500
 
@@ -124,6 +126,10 @@ export class GameScene extends Phaser.Scene {
   /** シュークリームが身代わりになった時刻 */
   private guardedAt = -Infinity
   private stompedAt = -Infinity
+  /** 踏んで跳ねた直後、ジャンプを押すと上乗せできる速さ */
+  private boost = 0
+  /** 踏んで跳ねている間は、ジャンプを離しても低くならない */
+  private bouncing = false
   private thrownAt = -Infinity
   private runMs = 0
   private runDistance = 0
@@ -383,7 +389,7 @@ export class GameScene extends Phaser.Scene {
     const grounded = body.blocked.down
     if (direction !== 0) this.facing = direction > 0 ? 1 : -1
 
-    if (grounded && this.onAwning()) return this.bounceOnAwning(now)
+    if (grounded && this.onAwning()) return this.bounceOnAwning()
     if (grounded) {
       this.groundedAt = now
       this.chain = 0
@@ -406,14 +412,20 @@ export class GameScene extends Phaser.Scene {
       body.setVelocityX(body.velocity.x + Phaser.Math.Clamp(target - body.velocity.x, -step, step))
     }
 
-    if (isBuffered('jump') && now - this.groundedAt < COYOTE_MS) {
+    if (this.boost > 0 && !grounded && now - this.stompedAt < BOOST_MS && isBuffered('jump')) {
       consume('jump')
+      body.setVelocityY(body.velocity.y - this.boost)
+      this.boost = 0
+      play('jump')
+    } else if (isBuffered('jump') && now - this.groundedAt < COYOTE_MS) {
+      consume('jump')
+      this.bouncing = false
       this.groundedAt = -Infinity
       this.wasGrounded = false
       body.setVelocityY(-JUMP_SPEED)
       this.dust(3)
       play('jump')
-    } else if (!controls.jumpHeld && body.velocity.y < -450 && now - this.stompedAt > 300) {
+    } else if (!controls.jumpHeld && !this.bouncing && body.velocity.y < -450) {
       body.setVelocityY(-450)
     }
     if (isBuffered('dive')) {
@@ -517,12 +529,22 @@ export class GameScene extends Phaser.Scene {
     play('dive')
   }
 
-  private bounceOnAwning(now: number) {
-    this.player.setVelocityY(this.diving ? -1560 : controls.jumpHeld ? -1400 : -820)
-    this.stompedAt = now
+  /** 踏んで跳ねる。ジャンプを押していれば high、押していなければ low の速さ */
+  private bounceUp(low: number, high: number) {
+    const boosted = controls.jumpHeld || isBuffered('jump', BOOST_MS)
+    this.player.setVelocityY(boosted ? -high : -low)
+    this.boost = boosted ? 0 : high - low
+    if (boosted) consume('jump')
+    this.stompedAt = this.time.now
+    this.bouncing = true
     this.diving = false
+  }
+
+  private bounceOnAwning() {
+    // 急降下で乗ると、いちばん高く跳ねる
+    if (this.diving) this.bounceUp(1560, 1560)
+    else this.bounceUp(820, 1400)
     this.wasGrounded = false
-    consume('jump')
     this.dust(4)
     play('bounce')
   }
@@ -631,9 +653,7 @@ export class GameScene extends Phaser.Scene {
     const player = this.player.body as Body
     if (player.velocity.y > 60 && player.bottom - (taxi.body as Body).top < 48) {
       // 屋根で大ジャンプ
-      player.setVelocityY(this.diving || controls.jumpHeld ? -1500 : -1050)
-      this.diving = false
-      this.stompedAt = now
+      this.bounceUp(this.diving ? 1500 : 1050, 1500)
       this.dust(4)
       play('bounce')
     } else if (now - this.stompedAt > 200) this.hurt()
@@ -657,9 +677,7 @@ export class GameScene extends Phaser.Scene {
     const body = this.player.body as Body
     // 上から乗ると跳ねる
     if (!body.touching.down) return
-    body.setVelocityY(controls.jumpHeld ? -1150 : -820)
-    this.diving = false
-    this.stompedAt = this.time.now
+    this.bounceUp(820, 1150)
     play('bounce')
   }
 
@@ -780,9 +798,7 @@ export class GameScene extends Phaser.Scene {
 
   private stomp(enemy: Enemy, now: number) {
     const { sprite } = enemy
-    this.player.setVelocityY(controls.jumpHeld ? -950 : -680)
-    this.stompedAt = now
-    this.diving = false
+    this.bounceUp(680, 950)
     this.freeze(45)
     this.burst('spark', sprite.x, sprite.y - 10, 5)
     play('stomp')

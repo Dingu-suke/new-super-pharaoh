@@ -16,7 +16,7 @@ export function press(action: Action) {
 export const releaseJump = () => { controls.jumpHeld = false }
 
 /** 少し早く押しても受け付ける(先行入力) */
-export const isBuffered = (action: Action) => performance.now() - pressedAt[action] < BUFFER_MS
+export const isBuffered = (action: Action, withinMs = BUFFER_MS) => performance.now() - pressedAt[action] < withinMs
 export const consume = (action: Action) => { pressedAt[action] = -Infinity }
 
 export function resetControls() {
