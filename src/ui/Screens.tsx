@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { submitScore } from '../api.ts'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { fetchStanding, submitScore } from '../api.ts'
 import { drawTitle } from '../game/art/title.ts'
-import { KI_MAX, NAME_MAX, parseKi, parseName, scoreOf, type Stats } from '../shared/score.ts'
+import { KI_MAX, NAME_MAX, parseKi, parseName, scoreOf, type Standing, type Stats } from '../shared/score.ts'
+import { Pyramid } from './Ranking.tsx'
+import { ShareLink } from './ShareLink.tsx'
 
 export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -47,17 +49,44 @@ export function GameOver({ onRetry, onTitle }: { onRetry: () => void; onTitle: (
   )
 }
 
-/** 何が点数になっているかは、あえて「ボーナスポイント」にまとめて伏せる */
-export function Result({ stats, playId, onRetry, onRegistered, onTitle }: {
+type ResultProps = {
   stats: Stats
   playId: Promise<string | null>
   onRetry: () => void
   onRegistered: () => void
   onTitle: () => void
-}) {
-  const [open, setOpen] = useState(false)
+}
+
+/** 内訳を見せたあと、自動で順位の画面に切り替わる */
+export function Result(props: ResultProps) {
+  const [showPlace, setShowPlace] = useState(false)
+  /** 取得中は undefined、取得できなければ null */
+  const [me, setMe] = useState<Standing | null>()
+  const { total } = scoreOf(props.stats)
+  useEffect(() => {
+    let current = true
+    fetchStanding(total).then((standing) => { if (current) setMe(standing) }, () => { if (current) setMe(null) })
+    return () => { current = false }
+  }, [total])
+  const next = useCallback(() => setShowPlace(true), [])
+  return showPlace ? <ResultPlace {...props} score={total} me={me} /> : <Breakdown stats={props.stats} onNext={next} />
+}
+
+/** 1行ずつ出る間隔。style.css の animation-delay と同じ */
+const ROW_MS = 400
+/** スコアが出てから切り替わるまで */
+const READ_MS = 2500
+
+/** 何が点数になっているかは、あえて「ボーナスポイント」にまとめて伏せる */
+function Breakdown({ stats, onNext }: { stats: Stats; onNext: () => void }) {
   const { time, bonus, complete, multiplier, penalty, total } = scoreOf(stats)
   const seconds = (Math.floor(stats.remainingMs / 10) / 100).toFixed(2)
+  // 残り時間・ボーナス・ダメージ・スコアの4行に、特別な行が加わる
+  const rows = 4 + Number(complete) + Number(multiplier !== null)
+  useEffect(() => {
+    const timer = setTimeout(onNext, (rows - 1) * ROW_MS + READ_MS)
+    return () => clearTimeout(timer)
+  }, [rows, onNext])
   return (
     <main className="screen">
       <section className="window result">
@@ -67,19 +96,38 @@ export function Result({ stats, playId, onRetry, onRegistered, onTitle }: {
           <div><dt>ボーナスポイント</dt><dd>{bonus.toLocaleString()}</dd></div>
           {complete && <div className="special"><dt>RUNTEQ コンプリート</dt><dd>★</dd></div>}
           {multiplier && <div className="special"><dt>残り時間 {multiplier.label}</dt><dd>×{multiplier.rate}</dd></div>}
-          {stats.hits > 0 && <div className="damage"><dt>ダメージ {stats.hits}回</dt><dd>-{penalty.toLocaleString()}</dd></div>}
-          {stats.hits === 0 && <div className="special"><dt>ノーダメージ</dt><dd>★</dd></div>}
+          {stats.hits > 0
+            ? <div className="damage"><dt>ダメージ {stats.hits}回</dt><dd>-{penalty.toLocaleString()}</dd></div>
+            : <div className="special"><dt>ノーダメージ</dt><dd>★</dd></div>}
           <div className="total"><dt>スコア</dt><dd>{total.toLocaleString()}</dd></div>
         </dl>
-        {open
-          ? <RegisterForm stats={stats} playId={playId} onRegistered={onRegistered} />
-          : (
-            <div className="buttons">
-              <button className="primary" onClick={() => setOpen(true)}>ランキングに登録</button>
-              <button onClick={onRetry}>もう一度</button>
-              <button onClick={onTitle}>タイトルへ</button>
-            </div>
-          )}
+        <button onClick={onNext}>次へ</button>
+      </section>
+    </main>
+  )
+}
+
+function ResultPlace({ stats, playId, score, me, onRetry, onRegistered, onTitle }: ResultProps & { score: number; me: Standing | null | undefined }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <main className="screen">
+      <section className="window place-result">
+        {me && <Pyramid me={me} />}
+        {me === undefined && <p>順位を集計中</p>}
+        {me === null && <p className="error" role="alert">通信できず、順位は不明</p>}
+        <div className="place-side">
+          <p className="place-score">スコア <b>{score.toLocaleString()}</b></p>
+          {open
+            ? <RegisterForm stats={stats} playId={playId} onRegistered={onRegistered} />
+            : (
+              <div className="buttons">
+                <button className="primary" onClick={() => setOpen(true)}>ランキングに登録</button>
+                <ShareLink score={score} me={me ?? null} />
+                <button onClick={onRetry}>もう一度</button>
+                <button onClick={onTitle}>タイトルへ</button>
+              </div>
+            )}
+        </div>
       </section>
     </main>
   )

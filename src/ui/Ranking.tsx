@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { fetchRanking } from '../api.ts'
 import type { RankingRow, Standing } from '../shared/score.ts'
+import { formatPercent, percentOf } from '../shared/standing.ts'
+import { ShareLink } from './ShareLink.tsx'
 
 export function Ranking({ onStart, onTitle }: { onStart: () => void; onTitle: () => void }) {
   const [data, setData] = useState<{ scores: RankingRow[]; me: Standing | null }>()
@@ -37,6 +39,7 @@ export function Ranking({ onStart, onTitle }: { onStart: () => void; onTitle: ()
         )}
         <div className="buttons">
           <button className="primary" onClick={onStart}>遊ぶ</button>
+          {data?.me && <ShareLink score={data.me.score} me={data.me} />}
           <button onClick={onTitle}>タイトルへ</button>
         </div>
       </section>
@@ -48,11 +51,8 @@ const TIERS = [1, 5, 10, 20, 30, 50, 100]
 /** この順位率までは王冠つき */
 const CROWN = 5
 
-const percentOf = ({ rank, total }: Standing) => (rank / total) * 100
-const formatPercent = (percent: number) => (percent < 10 ? Math.ceil(percent * 10) / 10 : Math.ceil(percent))
-
 /** 下から矢印が駆け上がり、自分の位置で止まる */
-function Pyramid({ me }: { me: Standing }) {
+export function Pyramid({ me }: { me: Standing }) {
   const goal = percentOf(me)
   // 人数が少ないうちも、1位は必ず頂上
   const tier = me.rank === 1 ? 0 : TIERS.findIndex((limit) => goal <= limit)
@@ -78,7 +78,7 @@ function Pyramid({ me }: { me: Standing }) {
       <div className={arrived ? 'arrow arrived' : 'arrow'} aria-hidden="true">▶</div>
       <p className="standing" aria-live="polite">
         {arrived
-          ? <>上位 <b>{formatPercent(goal)}</b>%<small>{me.total.toLocaleString()}人中 {me.rank.toLocaleString()}位</small></>
+          ? <>{me.rank === 1 ? <><b>1</b>位</> : <>上位 <b>{formatPercent(goal)}</b>%</>}<small>{me.total.toLocaleString()}人中 {me.rank.toLocaleString()}位</small></>
           : <>上位 <b>{TIERS[step]}</b>%<small>集計中</small></>}
       </p>
     </div>
