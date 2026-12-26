@@ -57,8 +57,9 @@ const BOARD_SPEED = 780
 const ACTIVATE_DISTANCE = 1100
 /** 初期位置から左右に動く範囲 */
 const ROAM_DISTANCE = 2 * TILE
-const TAXI_SPEED = 430
-const TAXI_INTERVAL_MS = 1500
+const TAXI_SPEED = 200
+/** 信号待ちのタクシーが発進するまで */
+const TAXI_START_MS = 700
 
 type Body = Phaser.Physics.Arcade.Body
 type Sprite = Phaser.Physics.Arcade.Sprite
@@ -121,7 +122,6 @@ export class GameScene extends Phaser.Scene {
   private enemies: Enemy[] = []
   private enemyGroup!: Phaser.Physics.Arcade.Group
   private taxis!: Phaser.Physics.Arcade.Group
-  private taxiTimer = 0
   private throws!: Phaser.Physics.Arcade.Group
   private boss!: Boss
 
@@ -422,8 +422,6 @@ export class GameScene extends Phaser.Scene {
   private leaveUnder() {
     this.under = false
     this.warp(SUBWAY.exit, GROUND_ROW)
-    // 出た直後にタクシーと当たらないよう、少しだけ無敵
-    this.hurtAt = this.time.now - 300
     this.popup(this.player.x, GROUND_Y - 230, 'A6a出口')
   }
 
@@ -516,27 +514,32 @@ export class GameScene extends Phaser.Scene {
     this.burst('spark', this.player.x, this.player.y - 40, 10)
   }
 
+  /** 青の間は停止線で待ち、赤になると1台ずつゆっくり発進。青に戻ったら走り去る */
   private updateTaxis(delta: number, green: boolean) {
-    const { taxiFrom, taxiTo } = CROSSING
-    const col = this.player.x / TILE
-    this.taxiTimer -= delta
-    if (!green && !this.finished && this.taxiTimer <= 0 && col > taxiFrom - 12 && col < taxiTo) {
-      this.taxiTimer = TAXI_INTERVAL_MS
-      const taxi = this.taxis.create(taxiTo * TILE, GROUND_Y - 46, 'taxi') as Sprite
-      taxi.setScale(DOT).setDepth(2).setAlpha(0).setVelocityX(-TAXI_SPEED)
-      setHitbox(taxi, 160, 74)
+    const stopX = CROSSING.taxiCol * TILE
+    const taxis = [...this.taxis.getChildren()] as Sprite[]
+    if (taxis.every((taxi) => stopX - taxi.x > 6 * TILE)) {
+      const taxi = this.taxis.create(stopX, GROUND_Y - 46, 'taxi') as Sprite
+      taxi.setScale(DOT).setDepth(2).setAlpha(0).setData('waitMs', TAXI_START_MS)
+      setHitbox(taxi, 150, 70)
     }
-    for (const taxi of [...this.taxis.getChildren()] as Sprite[]) {
-      // 青になったら急いで走り去る
-      taxi.setVelocityX(green ? -TAXI_SPEED * 2.4 : -TAXI_SPEED)
-      const leaving = taxi.x < (taxiFrom + 2) * TILE
-      taxi.alpha = Phaser.Math.Clamp(taxi.alpha + (leaving ? -delta : delta) / 250, 0, 1)
+    for (const taxi of taxis) {
+      const parked = taxi.getData('waitMs') > 0
+      if (parked && !green) {
+        taxi.setData('waitMs', taxi.getData('waitMs') - delta)
+        if (taxi.getData('waitMs') <= 0 && Math.abs(this.player.x - taxi.x) < 14 * TILE) this.popup(taxi.x, taxi.y - 80, 'プップー')
+      }
+      const leaving = !parked && (green || taxi.x < CROSSING.from * TILE)
+      taxi.setData('harmless', parked || leaving)
+      taxi.setVelocityX(parked ? 0 : leaving ? -TAXI_SPEED * 2 : -TAXI_SPEED)
+      taxi.alpha = Phaser.Math.Clamp(taxi.alpha + (leaving ? -delta : delta) / 350, 0, 1)
       if (leaving && taxi.alpha === 0) taxi.destroy()
     }
   }
 
   private touchTaxi(taxi: Sprite) {
-    if (this.finished || taxi.alpha < 0.8) return
+    // 当たるのは、赤信号で走っている車だけ
+    if (this.finished || taxi.getData('harmless')) return
     const now = this.time.now
     const player = this.player.body as Body
     if (player.velocity.y > 60 && player.bottom - (taxi.body as Body).top < 48) {
@@ -601,6 +604,12 @@ export class GameScene extends Phaser.Scene {
       }
       if (enemy.mode === 'board') {
         body.setVelocityX(0)
+        continue
+      }
+      if (enemy.mode === 'slide' && (body.blocked.left || body.blocked.right)) {
+        // 跳ね返って自分に当たる事故を防ぐため、壁で壊れる
+        this.burst('dust', sprite.x, sprite.y, 8)
+        this.removeEnemy(enemy)
         continue
       }
       if (body.blocked.left || sprite.x < 40) enemy.dir = 1

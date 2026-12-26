@@ -22,8 +22,8 @@ export const PLACES = [
   { col: ARENA_COL, name: 'RUNTEQ教室 5F' },
 ]
 
-/** 横断歩道。赤信号の間はタクシーが走る */
-export const CROSSING = { from: 29, to: 44, taxiFrom: 26, taxiTo: 56 }
+/** 横断歩道。タクシーは taxiCol で信号待ちし、赤信号の間だけ走る */
+export const CROSSING = { from: 29, to: 44, taxiCol: 47.6 }
 /** 信号の周期。1プレイごとに必ず同じ順番(赤から開始) */
 export const SIGNAL = { redMs: 4500, greenMs: 3500 }
 
