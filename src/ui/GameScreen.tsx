@@ -3,7 +3,7 @@ import { INITIAL_HUD, type Callbacks } from '../game/GameScene.ts'
 import { listenKeyboard } from '../game/controls.ts'
 import { isMuted, setMuted, startMusic } from '../game/sound.ts'
 import { startGame } from '../game/start.ts'
-import { BOSS_HP, LETTERS } from '../shared/level.ts'
+import { BOSS_HP, LETTERS, SUBWAY } from '../shared/level.ts'
 import { TouchLayer } from './TouchLayer.tsx'
 
 const THROW_NAMES = { vscode: 'VS Code', vim: 'Vim', php: 'php' }
@@ -28,7 +28,10 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
   }, [onClear, onGameOver])
 
   const inBoss = hud.bossHp !== null
-  useEffect(() => { if (inBoss) music.current?.toBoss() }, [inBoss])
+  // ひさじゅの体力が減るほど曲も速くなる
+  const rush = 1 + (BOSS_HP - Math.ceil(hud.bossHp ?? BOSS_HP)) * 0.03
+  const song = inBoss ? 'boss' : hud.place === SUBWAY.name ? 'subway' : 'street'
+  useEffect(() => music.current?.change(song, rush), [song, rush])
 
   const seconds = Math.floor(hud.remainingMs / 100) / 10
   const canThrow = inBoss && (hud.held !== null || hud.phps > 0)

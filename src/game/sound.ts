@@ -1,3 +1,5 @@
+import { CHORDS, SONGS, type Song } from './songs.ts'
+
 // 効果音と BGM はその場で合成(音声ファイルなし)
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -28,6 +30,7 @@ function tone(type: OscillatorType, from: number, to: number, at: number, length
   osc.type = type
   osc.frequency.setValueAtTime(from, at)
   osc.frequency.exponentialRampToValueAtTime(to, at + length)
+  gain.gain.value = 0 // 初期値の1のまま鳴り出すと、プチッと鳴る
   gain.gain.setValueAtTime(volume, at)
   gain.gain.exponentialRampToValueAtTime(0.0008, at + length)
   osc.connect(gain).connect(master)
@@ -81,36 +84,74 @@ export function playCombo(step: number) {
 // ---- BGM ----
 
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12)
-const CHORDS = [
-  { root: 41, notes: [57, 60, 64] }, { root: 40, notes: [56, 59, 62] },
-  { root: 45, notes: [55, 60, 64] }, { root: 48, notes: [58, 60, 64] },
-]
-// 8分音符32個ぶんのメロディ。0 は休み
-const MELODY = [
-  76, 0, 72, 74, 76, 0, 79, 0, 76, 74, 71, 0, 68, 0, 71, 0,
-  72, 0, 69, 72, 76, 0, 74, 72, 70, 0, 72, 74, 72, 0, 0, 0,
-]
 
-/** 止める関数と、ボス戦で速くする関数を返す */
+let noise: AudioBuffer | null = null
+function snare(at: number, volume: number) {
+  if (!ctx || !master) return
+  if (!noise) {
+    noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.1), ctx.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  }
+  const source = ctx.createBufferSource()
+  const gain = ctx.createGain()
+  source.buffer = noise
+  gain.gain.value = 0
+  gain.gain.setValueAtTime(volume, at)
+  gain.gain.exponentialRampToValueAtTime(0.0008, at + 0.09)
+  source.connect(gain).connect(master)
+  source.start(at)
+}
+
+/** 8分音符1つぶんを鳴らす */
+function playStep(song: Song, step: number, at: number, length: number) {
+  const beat = step % 8
+  const { chords, melody } = song.bars[Math.floor(step / 8) % song.bars.length]
+  const chord = CHORDS[chords[Math.floor((beat / 8) * chords.length)]]
+  const { muffled } = song
+
+  if (song.bass.includes(beat)) tone('triangle', hz(chord.root), hz(chord.root), at, length * (muffled ? 1.8 : 0.9), 0.11)
+  if (!muffled) {
+    const note = chord.notes[beat % chord.notes.length]
+    tone('triangle', hz(note), hz(note), at, length, 0.03)
+  }
+
+  const note = melody[beat]
+  if (note) {
+    // 次の音まで伸ばす。長くても8分音符3つぶん
+    let hold = 1
+    while (hold < 3 && beat + hold < 8 && !melody[beat + hold]) hold++
+    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * 0.95, muffled ? 0.06 : 0.02)
+  }
+
+  if (beat % 4 === 0) tone('triangle', 150, 45, at, 0.09, muffled ? 0.07 : 0.12)
+  if (muffled) return
+  if (beat % 4 === 2) snare(at, 0.025)
+  tone('square', 5200, 300, at, 0.025, 0.008)
+}
+
+/** 止める関数と、場面に合わせて曲を変える関数を返す。rush は速さの倍率で、同じ曲なら続きから速くなる */
 export function startMusic() {
+  let song: Song = SONGS.street
+  let speed = 1
   let step = 0
-  let boss = false
-  let next = ctx ? ctx.currentTime + 0.1 : 0
+  let next = 0
   const timer = setInterval(() => {
     if (!ctx || document.hidden || ctx.state !== 'running') return
     if (next < ctx.currentTime) next = ctx.currentTime + 0.05
-    const length = boss ? 0.19 : 0.235
+    const length = 30 / song.tempo / speed
     while (next < ctx.currentTime + 0.2) {
-      const chord = CHORDS[Math.floor(step / 8) % CHORDS.length]
-      const beat = step % 8
-      if (boss || [0, 3, 4, 6].includes(beat)) tone('triangle', hz(chord.root), hz(chord.root), next, length * 0.9, 0.11)
-      if (beat % 4 === 2) for (const n of chord.notes) tone('triangle', hz(n), hz(n), next, length * 1.4, 0.022)
-      const note = MELODY[step % MELODY.length]
-      if (note) tone('square', hz(note), hz(note), next, length * 0.95, 0.018)
-      tone('square', beat % 4 === 2 ? 1800 : 5200, 300, next, 0.025, 0.012)
+      playStep(song, step++, next, length)
       next += length
-      step++
     }
   }, 60)
-  return { stop: () => clearInterval(timer), toBoss: () => { boss = true } }
+  return {
+    stop: () => clearInterval(timer),
+    change: (name: keyof typeof SONGS, rush = 1) => {
+      speed = rush
+      if (song === SONGS[name]) return
+      song = SONGS[name]
+      step = 0
+    },
+  }
 }
