@@ -38,14 +38,14 @@ export const emptyStats = (): Stats => ({
   combos: COMBO_POINTS.map(() => 0), coins: 0, letters: 0, secrets: 0, photos: 0, hits: 0, softs: 0, puffs: 0, remainingMs: TIME_LIMIT_MS,
 })
 
-/** 残り時間による倍率。画面の表示(0.1秒単位)で判定 */
-export function timeMultiplier(remainingMs: number): { label: string; rate: number } | null {
+/** 倒した瞬間の残り時間によるボーナス。画面の表示(0.1秒単位)で判定 */
+function finishBonus(remainingMs: number): { label: string; points: number } | null {
   const tenths = Math.floor(remainingMs / 100)
   if (remainingMs <= 0) return null
-  if (tenths < 10) return { label: 'ギリギリ', rate: 2 }
-  if (tenths % 100 === 0) return { label: 'ぴったり', rate: 1.5 }
+  if (tenths < 10) return { label: 'ギリギリ', points: 3000 }
+  if (tenths % 100 === 0) return { label: 'ぴったり', points: 2000 }
   // 11.1 / 22.2 / 33.3 ...
-  if (tenths >= 111 && tenths < 1000 && tenths % 111 === 0) return { label: 'ゾロ目', rate: 1.3 }
+  if (tenths >= 111 && tenths < 1000 && tenths % 111 === 0) return { label: 'ゾロ目', points: 1000 }
   return null
 }
 
@@ -60,11 +60,9 @@ export function scoreOf(s: Stats) {
     s.secrets * POINTS.secret +
     s.photos * POINTS.photo +
     (complete ? POINTS.allLetters : 0)
-  const multiplier = timeMultiplier(s.remainingMs)
-  // 1.3 倍などの小数誤差を避けるため、10倍した整数で計算
-  const earned = Math.floor(((time + bonus) * Math.round((multiplier?.rate ?? 1) * 10)) / 10)
+  const finish = finishBonus(s.remainingMs)
   const penalty = s.hits * HIT_POINTS
-  return { time, bonus, complete, multiplier, penalty, total: Math.max(0, earned - penalty) }
+  return { time, bonus, complete, finish, penalty, total: Math.max(0, time + bonus + (finish?.points ?? 0) - penalty) }
 }
 
 const isCount = (value: unknown): value is number =>

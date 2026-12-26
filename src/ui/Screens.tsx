@@ -79,10 +79,10 @@ const READ_MS = 2500
 
 /** 何が点数になっているかは、あえて「ボーナスポイント」にまとめて伏せる */
 function Breakdown({ stats, onNext }: { stats: Stats; onNext: () => void }) {
-  const { time, bonus, complete, multiplier, penalty, total } = scoreOf(stats)
+  const { time, bonus, complete, finish, penalty, total } = scoreOf(stats)
   const seconds = (Math.floor(stats.remainingMs / 10) / 100).toFixed(2)
   // 残り時間・ボーナス・ダメージ・スコアの4行に、特別な行が加わる
-  const rows = 4 + Number(complete) + Number(multiplier !== null)
+  const rows = 4 + Number(complete) + Number(finish !== null)
   useEffect(() => {
     const timer = setTimeout(onNext, (rows - 1) * ROW_MS + READ_MS)
     return () => clearTimeout(timer)
@@ -95,7 +95,7 @@ function Breakdown({ stats, onNext }: { stats: Stats; onNext: () => void }) {
           <div><dt>残り時間 {seconds}秒</dt><dd>{time.toLocaleString()}</dd></div>
           <div><dt>ボーナスポイント</dt><dd>{bonus.toLocaleString()}</dd></div>
           {complete && <div className="special"><dt>RUNTEQ コンプリート</dt><dd>★</dd></div>}
-          {multiplier && <div className="special"><dt>残り時間 {multiplier.label}</dt><dd>×{multiplier.rate}</dd></div>}
+          {finish && <div className="special"><dt>残り時間 {finish.label}</dt><dd>+{finish.points.toLocaleString()}</dd></div>}
           {stats.hits > 0
             ? <div className="damage"><dt>ダメージ {stats.hits}回</dt><dd>-{penalty.toLocaleString()}</dd></div>
             : <div className="special"><dt>ノーダメージ</dt><dd>★</dd></div>}

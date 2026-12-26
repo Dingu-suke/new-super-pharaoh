@@ -16,13 +16,13 @@ test('点数は残り時間とボーナスの合計', () => {
   assert.equal(scoreOf({ ...base, photos: 10 }).bonus, 3000)
 })
 
-test('残り時間の倍率', () => {
-  const rate = (remainingMs: number) => scoreOf({ ...base, remainingMs }).multiplier?.rate ?? 1
-  assert.deepEqual([1, 999].map(rate), [2, 2])
-  assert.deepEqual([1000, 9999, 10_000, 10_099, 10_100].map(rate), [1, 1, 1.5, 1.5, 1])
-  assert.deepEqual([100_000, 111_000].map(rate), [1.5, 1])
-  assert.deepEqual([33_300, 33_399, 33_400].map(rate), [1.3, 1.3, 1])
-  assert.equal(scoreOf({ ...base, combos, remainingMs: 500 }).total, (50 + 1200) * 2)
+test('倒した瞬間の残り時間によるボーナス', () => {
+  const points = (remainingMs: number) => scoreOf({ ...base, remainingMs }).finish?.points ?? 0
+  assert.deepEqual([1, 999].map(points), [3000, 3000])
+  assert.deepEqual([1000, 9999, 10_000, 10_099, 10_100].map(points), [0, 0, 2000, 2000, 0])
+  assert.deepEqual([100_000, 111_000].map(points), [2000, 0])
+  assert.deepEqual([33_300, 33_399, 33_400].map(points), [1000, 1000, 0])
+  assert.equal(scoreOf({ ...base, combos, remainingMs: 500, hits: 1 }).total, 50 + 1200 + 3000 - 200)
 })
 
 test('ありえない成績は拒否', () => {
