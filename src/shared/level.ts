@@ -6,9 +6,7 @@ export const COLS = 196
 export const GROUND_ROW = 10
 export const ARENA_COL = 176
 
-export const TIME_LIMIT_MS = 100_000
-/** ダメージや落下で減る時間 */
-export const HIT_PENALTY_MS = 3000
+export const TIME_LIMIT_MS = 120_000
 export const BOSS_HP = 6
 /** VS Code と PHP がボスに与えるダメージ */
 export const DAMAGE = { vscode: 2, php: 1 }

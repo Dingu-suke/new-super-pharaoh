@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import {
   ARENA_COL, BOARD_STOMPS, BOSS_HP, CHECKPOINTS, COINS, COLS, CROSSING, DAMAGE, ENEMIES, GROUND_ROW, HACHI_COL, HACHI_WAIT_MS,
-  HIT_PENALTY_MS, LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type EnemyKind,
+  LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type EnemyKind,
 } from '../shared/level.ts'
 import { ONE_UP, emptyStats, type Stats } from '../shared/score.ts'
 import { Boss } from './Boss.ts'
@@ -23,6 +23,8 @@ export type Hud = {
   carrying: boolean
   /** 持っている PHP の数 */
   phps: number
+  /** ダメージの回数 */
+  hits: number
 }
 export type Callbacks = {
   onHud: (hud: Hud) => void
@@ -78,7 +80,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, carrying: false, phps: 0,
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, carrying: false, phps: 0, hits: 0,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -127,7 +129,7 @@ export class GameScene extends Phaser.Scene {
 
   private stats = emptyStats()
   private letters = ''
-  /** 開始からの時間。ダメージで減る残り時間とは別 */
+  /** 開始からの時間。買い物で増える残り時間とは別 */
   private elapsedMs = 0
   private hachiMs = 0
   private hachiDone = false
@@ -327,6 +329,7 @@ export class GameScene extends Phaser.Scene {
       bossHp: this.inArena ? this.boss.hp : null,
       carrying: this.carrying,
       phps: this.phps,
+      hits: this.stats.hits,
     })
   }
 
@@ -723,9 +726,8 @@ export class GameScene extends Phaser.Scene {
     this.diving = false
     play('hurt')
     this.cameras.main.shake(120, 0.012)
-    this.popup(this.player.x, this.player.y - 90, `-${HIT_PENALTY_MS / 1000}秒`, '#ff8f7d')
+    this.popup(this.player.x, this.player.y - 90, 'ダメージ', '#ff8f7d')
     this.player.setVelocity(-this.facing * 260, -380)
-    this.loseTime(HIT_PENALTY_MS)
     return true
   }
 

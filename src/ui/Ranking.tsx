@@ -21,11 +21,12 @@ export function Ranking({ onStart, onTitle }: { onStart: () => void; onTitle: ()
             {data.me && <Pyramid me={data.me} />}
             <div className="list">
               <table>
-                <thead><tr><th>順位</th><th>名前</th><th>期</th><th>スコア</th></tr></thead>
+                <thead><tr><th>順位</th><th>名前</th><th>期</th><th>ダメージ</th><th>スコア</th></tr></thead>
                 <tbody>
                   {data.scores.map((row) => (
                     <tr key={row.id} className={row.id === data.me?.id ? 'me' : ''}>
                       <td>{row.rank}</td><td>{row.name}</td><td>{row.ki ? `${row.ki}期` : '-'}</td>
+                      <td>{row.hits}</td>
                       <td>{row.score.toLocaleString()}</td>
                     </tr>
                   ))}

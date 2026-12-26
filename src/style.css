@@ -97,9 +97,11 @@ h2 { font-size: 32px; font-weight: 400; line-height: 1.2; color: var(--yellow); 
 .result dl div:nth-child(3) { animation-delay: 0.8s; }
 .result dl div:nth-child(4) { animation-delay: 1.2s; }
 .result dl div:nth-child(5) { animation-delay: 1.6s; }
+.result dl div:nth-child(6) { animation-delay: 2s; }
 .result dt { text-align: left; }
 .result dd { font-size: 32px; line-height: 1.2; }
 .result .special { color: var(--green); }
+.result .damage { color: #ffb4a8; }
 .result .total { border: 0; color: var(--yellow); }
 .result .total dd { font-size: 48px; }
 @keyframes appear { from { opacity: 0; } }
@@ -180,8 +182,9 @@ tr.me { background: var(--orange); color: var(--ink); }
   padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   pointer-events: none;
 }
-.letters { display: flex; gap: 2px; font-size: 16px; line-height: 1; }
+.letters { display: flex; flex-wrap: wrap; gap: 2px; font-size: 16px; line-height: 1; }
 .letters i { padding: 4px; font-style: normal; color: #ffffff80; background: #141a3380; }
+.letters .hits { flex-basis: 100%; padding-top: 6px; }
 .letters .on { color: #fff; background: var(--orange); }
 .letters b { padding: 4px; font-weight: 400; background: #6f74b8; }
 .time { font-size: 48px; line-height: 1; }

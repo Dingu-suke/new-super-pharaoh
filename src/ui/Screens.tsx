@@ -56,7 +56,7 @@ export function Result({ stats, playId, onRetry, onRegistered, onTitle }: {
   onTitle: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const { time, bonus, complete, multiplier, total } = scoreOf(stats)
+  const { time, bonus, complete, multiplier, penalty, total } = scoreOf(stats)
   const seconds = (Math.floor(stats.remainingMs / 10) / 100).toFixed(2)
   return (
     <main className="screen">
@@ -67,6 +67,8 @@ export function Result({ stats, playId, onRetry, onRegistered, onTitle }: {
           <div><dt>ボーナスポイント</dt><dd>{bonus.toLocaleString()}</dd></div>
           {complete && <div className="special"><dt>RUNTEQ コンプリート</dt><dd>★</dd></div>}
           {multiplier && <div className="special"><dt>残り時間 {multiplier.label}</dt><dd>×{multiplier.rate}</dd></div>}
+          {stats.hits > 0 && <div className="damage"><dt>ダメージ {stats.hits}回</dt><dd>-{penalty.toLocaleString()}</dd></div>}
+          {stats.hits === 0 && <div className="special"><dt>ノーダメージ</dt><dd>★</dd></div>}
           <div className="total"><dt>スコア</dt><dd>{total.toLocaleString()}</dd></div>
         </dl>
         {open

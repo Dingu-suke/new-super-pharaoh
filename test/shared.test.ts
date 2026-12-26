@@ -18,6 +18,7 @@ test('残り時間の倍率', () => {
   const rate = (remainingMs: number) => scoreOf({ ...base, remainingMs }).multiplier?.rate ?? 1
   assert.deepEqual([1, 999].map(rate), [2, 2])
   assert.deepEqual([1000, 9999, 10_000, 10_099, 10_100].map(rate), [1, 1, 1.5, 1.5, 1])
+  assert.deepEqual([100_000, 111_000].map(rate), [1.5, 1])
   assert.deepEqual([33_300, 33_399, 33_400].map(rate), [1.3, 1.3, 1])
   assert.equal(scoreOf({ ...base, combos, remainingMs: 500 }).total, (50 + 1200) * 2)
 })
@@ -27,14 +28,19 @@ test('ありえない成績は拒否', () => {
   for (const bad of [
     { combos: [1] }, { combos: [0, 1, 0, 0, 0, 0, 0, 0] }, { combos: [999, 0, 0, 0, 0, 0, 0, 0] },
     { combos: 'x' }, { combos: [1.5, 0, 0, 0, 0, 0, 0, 0] }, { coins: 9999 }, { letters: 7 }, { secrets: 3 },
-    { hits: 99 }, { softs: 2 }, { remainingMs: 0 }, { remainingMs: 90_000 }, { remainingMs: -1 }, { coins: '1' },
+    { hits: 1000 }, { softs: 2 }, { remainingMs: 0 }, { remainingMs: 95_000 }, { remainingMs: -1 }, { coins: '1' },
   ]) assert.equal(parseStats({ ...base, ...bad }), null, JSON.stringify(bad))
   assert.equal(parseStats(null), null)
 })
 
-test('ダメージと買い物の増減は、遊んだ時間に数えない', () => {
-  assert.equal(playedMs({ ...base, remainingMs: 40_000, hits: 2 }), 54_000)
-  assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1 }), 65_000)
+test('ダメージは時間を減らさず、回数ぶん点数から引く', () => {
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, hits: 2 }), 80_000)
+  assert.equal(scoreOf({ ...base, hits: 3 }).total, scoreOf(base).total - 600)
+  assert.equal(scoreOf({ ...base, hits: 99 }).total, 0)
+})
+
+test('買い物で増えた時間は、遊んだ時間に数える', () => {
+  assert.equal(playedMs({ ...base, remainingMs: 40_000, softs: 1 }), 85_000)
 })
 
 test('名前と期', () => {

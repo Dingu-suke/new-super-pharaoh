@@ -26,7 +26,7 @@ const findStanding = (db: D1Database, id: number) =>
 
 app.get('/api/scores', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, name, ki, score, RANK() OVER (ORDER BY score DESC) AS rank
+    `SELECT id, name, ki, score, json_extract(stats, '$.hits') AS hits, RANK() OVER (ORDER BY score DESC) AS rank
      FROM scores ORDER BY score DESC, id ASC LIMIT ?`,
   ).bind(RANKING_SIZE).all<RankingRow>()
   const id = Number(c.req.query('me'))

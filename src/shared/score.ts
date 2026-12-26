@@ -1,5 +1,5 @@
 import {
-  BOARD_STOMPS, COINS, ENEMIES, HIT_PENALTY_MS, LETTERS, SECRETS, SOFT, TIME_LIMIT_MS,
+  BOARD_STOMPS, COINS, ENEMIES, LETTERS, SECRETS, SOFT, TIME_LIMIT_MS,
 } from './level.ts'
 
 /**
@@ -16,7 +16,7 @@ export type Stats = {
   coins: number
   letters: number
   secrets: number
-  /** ダメージと落下の回数 */
+  /** ダメージと落下の回数。残り時間は減らず、点数から引かれる */
   hits: number
   /** 買ったソフトクリームの数 */
   softs: number
@@ -24,6 +24,8 @@ export type Stats = {
 }
 
 const POINTS = { coin: 20, letter: 200, allLetters: 2000, secret: 500 }
+/** ダメージ1回ごとに引く点数 */
+const HIT_POINTS = 200
 
 /** これより速いクリアは物理的に不可能 */
 export const MIN_CLEAR_MS = 30_000
@@ -39,7 +41,7 @@ export function timeMultiplier(remainingMs: number): { label: string; rate: numb
   if (tenths < 10) return { label: 'ギリギリ', rate: 2 }
   if (tenths % 100 === 0) return { label: 'ぴったり', rate: 1.5 }
   // 11.1 / 22.2 / 33.3 ...
-  if (tenths >= 111 && tenths % 111 === 0) return { label: 'ゾロ目', rate: 1.3 }
+  if (tenths >= 111 && tenths < 1000 && tenths % 111 === 0) return { label: 'ゾロ目', rate: 1.3 }
   return null
 }
 
@@ -55,8 +57,9 @@ export function scoreOf(s: Stats) {
     (complete ? POINTS.allLetters : 0)
   const multiplier = timeMultiplier(s.remainingMs)
   // 1.3 倍などの小数誤差を避けるため、10倍した整数で計算
-  const total = Math.floor(((time + bonus) * Math.round((multiplier?.rate ?? 1) * 10)) / 10)
-  return { time, bonus, complete, multiplier, total }
+  const earned = Math.floor(((time + bonus) * Math.round((multiplier?.rate ?? 1) * 10)) / 10)
+  const penalty = s.hits * HIT_POINTS
+  return { time, bonus, complete, multiplier, penalty, total: Math.max(0, earned - penalty) }
 }
 
 const isCount = (value: unknown): value is number =>
@@ -79,14 +82,14 @@ export function parseStats(input: unknown): Stats | null {
     s.letters <= LETTERS.length &&
     s.secrets <= SECRETS &&
     s.softs <= 1 &&
-    s.hits * HIT_PENALTY_MS < TIME_LIMIT_MS &&
+    s.hits < 1000 &&
     s.remainingMs > 0 &&
     playedMs(s) >= MIN_CLEAR_MS
   return possible ? s : null
 }
 
-/** 実際に遊んだ時間(ダメージや買い物での増減を除く) */
-export const playedMs = (s: Stats) => TIME_LIMIT_MS - s.remainingMs - s.hits * HIT_PENALTY_MS + s.softs * SOFT.gainMs
+/** 実際に遊んだ時間。買い物で増えた分も経過時間に含む */
+export const playedMs = (s: Stats) => TIME_LIMIT_MS - s.remainingMs + s.softs * SOFT.gainMs
 
 export const NAME_MAX = 12
 export const KI_MAX = 999
@@ -105,5 +108,5 @@ export function parseKi(input: unknown): number | null | undefined {
   return undefined
 }
 
-export type RankingRow = { id: number; rank: number; name: string; ki: number | null; score: number }
+export type RankingRow = { id: number; rank: number; name: string; ki: number | null; score: number; hits: number }
 export type Standing = { id: number; rank: number; total: number; score: number }
