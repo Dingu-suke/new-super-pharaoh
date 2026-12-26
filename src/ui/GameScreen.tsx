@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { INITIAL_HUD, type Callbacks } from '../game/GameScene.ts'
+import { INITIAL_HUD, type Callbacks, type Lesson } from '../game/GameScene.ts'
 import { listenKeyboard } from '../game/controls.ts'
 import { isMuted, setMuted, startMusic } from '../game/sound.ts'
 import { startGame } from '../game/start.ts'
@@ -7,6 +7,13 @@ import { BOSS_HP, LETTERS, SUBWAY } from '../shared/level.ts'
 import { TouchLayer } from './TouchLayer.tsx'
 
 const THROW_NAMES = { vscode: 'VS Code', vim: 'Vim', php: 'php' }
+
+const LESSONS: Record<Lesson, string> = {
+  move: 'A と D で移動',
+  jump: 'Space でジャンプ(長く押すと高い)',
+  stomp: '敵は上から踏む。踏むときに Space で大ジャンプ',
+  drop: '↓ か S で段から降りる',
+}
 
 type Props = Omit<Callbacks, 'onHud'> & { onQuit: () => void }
 
@@ -63,6 +70,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
           </div>
         )}
         {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
+        {hud.lesson && !hud.onPipe && <p className="key-hint lesson" key={hud.lesson}>{LESSONS[hud.lesson]}</p>}
         {hud.onPipe && <p className="key-hint">↓ か S キーで入る</p>}
         {canThrow && <p className="key-hint">E キーで {THROW_NAMES[hud.held ?? 'php']} を{hud.discarding ? '捨てる' : '投げる'}{hud.held === 'vim' && !hud.discarding && '(後ろを向くと捨てる)'}</p>}
       </div>

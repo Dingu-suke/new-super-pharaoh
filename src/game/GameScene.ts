@@ -14,7 +14,11 @@ import { faceImages } from './characters.ts'
 import { consume, controls, isBuffered } from './controls.ts'
 import { play, playCombo } from './sound.ts'
 
+/** 最初の駅前だけで教える操作。一度できたら出さない */
+export type Lesson = 'move' | 'jump' | 'stomp' | 'drop'
+
 export type Hud = {
+  lesson: Lesson | null
   remainingMs: number
   place: string
   letters: string
@@ -95,7 +99,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, discarding: false, phps: 0, hits: 0, invincibleMs: 0, guarded: false, onPipe: false,
+  lesson: null, remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, discarding: false, phps: 0, hits: 0, invincibleMs: 0, guarded: false, onPipe: false,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -126,6 +130,7 @@ export class GameScene extends Phaser.Scene {
   /** シュークリームが身代わりになった時刻 */
   private guardedAt = -Infinity
   private stompedAt = -Infinity
+  private learned = new Set<Lesson>()
   /** 踏んで跳ねた直後、ジャンプを押すと上乗せできる速さ */
   private boost = 0
   /** 踏んで跳ねている間は、ジャンプを離しても低くならない */
@@ -360,9 +365,21 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private lesson(): Lesson | null {
+    const { x } = this.player
+    if (this.under || this.finished || x >= PLACES[1].col * TILE) return null
+    const { learned } = this
+    if (!learned.has('move')) return 'move'
+    if (!learned.has('jump')) return 'jump'
+    if (!learned.has('drop') && this.onPlatform()) return 'drop'
+    const nearEnemy = this.enemies.some((e) => Math.abs(e.sprite.x - x) < 8 * TILE)
+    return !learned.has('stomp') && nearEnemy ? 'stomp' : null
+  }
+
   private sendHud() {
     const col = this.player.x / TILE
     this.callbacks.onHud({
+      lesson: this.lesson(),
       remainingMs: this.stats.remainingMs,
       place: this.under ? SUBWAY.name : this.inArena ? PLACES[PLACES.length - 1].name : PLACES.filter((p) => p.col <= col && p.col < ARENA_COL).pop()!.name,
       letters: this.letters,
@@ -387,7 +404,10 @@ export class GameScene extends Phaser.Scene {
     if (this.sinkMs > 0) return this.sink(delta)
     const direction = controls.move
     const grounded = body.blocked.down
-    if (direction !== 0) this.facing = direction > 0 ? 1 : -1
+    if (direction !== 0) {
+      this.facing = direction > 0 ? 1 : -1
+      this.learned.add('move')
+    }
 
     if (grounded && this.onAwning()) return this.bounceOnAwning()
     if (grounded) {
@@ -416,10 +436,12 @@ export class GameScene extends Phaser.Scene {
       consume('jump')
       body.setVelocityY(body.velocity.y - this.boost)
       this.boost = 0
+      this.learned.add('stomp')
       play('jump')
     } else if (isBuffered('jump') && now - this.groundedAt < COYOTE_MS) {
       consume('jump')
       this.bouncing = false
+      this.learned.add('jump')
       this.groundedAt = -Infinity
       this.wasGrounded = false
       body.setVelocityY(-JUMP_SPEED)
@@ -518,11 +540,17 @@ export class GameScene extends Phaser.Scene {
 
   private onAwning = () => this.tilesBelow().some((tile) => tile.index === TILES.awning)
 
+  /** 下からすり抜けられる段の上に立っている */
+  private onPlatform() {
+    const tiles = (this.player.body as Body).blocked.down ? this.tilesBelow() : []
+    return tiles.length > 0 && tiles.every((tile) => tile.index === TILES.platform)
+  }
+
   /** 段の上で下を押すと、すり抜けて降りる */
   private dropThrough() {
-    const tiles = this.tilesBelow()
-    if (tiles.length === 0 || tiles.some((tile) => tile.index !== TILES.platform)) return
-    this.dropRow = tiles[0].y
+    if (!this.onPlatform()) return
+    this.dropRow = this.tilesBelow()[0].y
+    this.learned.add('drop')
     this.groundedAt = -Infinity
     this.wasGrounded = false
     this.player.setVelocityY(220)
@@ -534,7 +562,10 @@ export class GameScene extends Phaser.Scene {
     const boosted = controls.jumpHeld || isBuffered('jump', BOOST_MS)
     this.player.setVelocityY(boosted ? -high : -low)
     this.boost = boosted ? 0 : high - low
-    if (boosted) consume('jump')
+    if (boosted) {
+      consume('jump')
+      this.learned.add('stomp')
+    }
     this.stompedAt = this.time.now
     this.bouncing = true
     this.diving = false
