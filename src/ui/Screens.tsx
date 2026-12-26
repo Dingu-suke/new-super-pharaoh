@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { fetchStanding, submitScore } from '../api.ts'
 import { drawTitle } from '../game/art/title.ts'
 import { KI_MAX, NAME_MAX, parseKi, parseName, scoreOf, type Standing, type Stats } from '../shared/score.ts'
+import { Controls } from './Controls.tsx'
 import { Pyramid } from './Ranking.tsx'
 import { ShareBeforeRegister } from './ShareLink.tsx'
 
-export function Title({ onStart, onGuide, onRanking }: { onStart: () => void; onGuide: () => void; onRanking: () => void }) {
+export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const draw = () => { if (canvas.current) void drawTitle(canvas.current) }
@@ -21,15 +22,9 @@ export function Title({ onStart, onGuide, onRanking }: { onStart: () => void; on
         <p>渋谷の街がVimに乗っ取られた。<br />宇田川町のビルへ向かい、<span>VS Codeでひさじゅを倒せ。</span></p>
         <div className="buttons">
           <button className="primary" onClick={onStart}>はじめる</button>
-          <button onClick={onGuide}>操作ガイド</button>
+          <Controls />
           <button onClick={onRanking}>ランキング</button>
         </div>
-        <dl className="keys">
-          <div><dt>移動</dt><dd>A D</dd></div>
-          <div><dt>ジャンプ</dt><dd>W / Space</dd></div>
-          <div><dt>急降下</dt><dd>空中で S</dd></div>
-          <div><dt>投げる</dt><dd>E</dd></div>
-        </dl>
       </div>
     </main>
   )

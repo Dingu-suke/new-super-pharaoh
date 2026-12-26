@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { GameScene, VIEW_HEIGHT, VIEW_MAX, VIEW_MIN, type Callbacks, type Mode } from './GameScene.ts'
+import { GameScene, VIEW_HEIGHT, VIEW_MAX, VIEW_MIN, type Callbacks } from './GameScene.ts'
 import { DOT } from './art/draw.ts'
 import { loadGameFont } from './art/fonts.ts'
 
@@ -9,11 +9,11 @@ const size = (el: HTMLElement) => ({
   height: VIEW_HEIGHT / DOT,
 })
 
-export function startGame(parent: HTMLElement, callbacks: Callbacks, mode: Mode) {
+export function startGame(parent: HTMLElement, callbacks: Callbacks) {
   let stop = () => {}
   let cancelled = false
   void loadGameFont().catch(() => {}).then(() => {
-    if (!cancelled) stop = launch(parent, callbacks, mode)
+    if (!cancelled) stop = launch(parent, callbacks)
   })
   return () => {
     cancelled = true
@@ -21,9 +21,9 @@ export function startGame(parent: HTMLElement, callbacks: Callbacks, mode: Mode)
   }
 }
 
-function launch(parent: HTMLElement, callbacks: Callbacks, mode: Mode) {
-  const fromBoss = import.meta.env.DEV && new URLSearchParams(location.search).has('boss')
-  const scene = new GameScene(callbacks, mode === 'game' && fromBoss ? 'boss' : mode)
+function launch(parent: HTMLElement, callbacks: Callbacks) {
+  const startInArena = import.meta.env.DEV && new URLSearchParams(location.search).has('boss')
+  const scene = new GameScene(callbacks, startInArena)
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,

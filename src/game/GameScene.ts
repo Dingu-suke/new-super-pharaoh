@@ -14,13 +14,6 @@ import { faceImages } from './characters.ts'
 import { consume, controls, isBuffered } from './controls.ts'
 import { play, playCombo } from './sound.ts'
 
-/** game: 本番 / guide: 時間も点数もない操作ガイド / boss: 開発用に教室の直前から開始 */
-export type Mode = 'game' | 'guide' | 'boss'
-
-/** 操作ガイドで動ける範囲。穴やドカンより手前の駅前だけ */
-const GUIDE_END = 19.5 * TILE
-const RESPAWN_MS = 1500
-
 export type Hud = {
   remainingMs: number
   place: string
@@ -114,7 +107,7 @@ const setHitbox = (sprite: Sprite, width: number, height: number) =>
 
 export class GameScene extends Phaser.Scene {
   private callbacks: Callbacks
-  private mode: Mode
+  private startInArena: boolean
   private layer!: Phaser.Tilemaps.TilemapLayer
   private scenery!: Scenery
 
@@ -181,10 +174,10 @@ export class GameScene extends Phaser.Scene {
   private hudTimer = 0
   private finished = false
 
-  constructor(callbacks: Callbacks, mode: Mode) {
+  constructor(callbacks: Callbacks, startInArena = false) {
     super('game')
     this.callbacks = callbacks
-    this.mode = mode
+    this.startInArena = startInArena
   }
 
   preload() {
@@ -247,7 +240,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createPlayer() {
-    const x = this.mode === 'boss' ? ARENA_X - 200 : CHECKPOINTS[0] * TILE
+    const x = this.startInArena ? ARENA_X - 200 : CHECKPOINTS[0] * TILE
     this.player = this.physics.add.sprite(x, GROUND_Y - 44, 'dust').setVisible(false)
     setHitbox(this.player, 48, 80)
     ;(this.player.body as Body).setMaxVelocityY(1400)
@@ -259,25 +252,21 @@ export class GameScene extends Phaser.Scene {
 
   private createEnemies() {
     this.enemyGroup = this.physics.add.group()
-    for (const enemy of ENEMIES) {
-      if (this.mode !== 'guide' || (enemy.kind === 'bug' && enemy.col * TILE < GUIDE_END)) this.addEnemy(enemy)
+    for (const { kind, row, col } of ENEMIES) {
+      const height = { bug: 52, rider: 78, crow: 60 }[kind]
+      const x = (col + 0.5) * TILE
+      const y = row * TILE - height / 2
+      const sprite = this.enemyGroup.create(x, y, `${kind}0`) as Sprite
+      sprite.setScale(DOT).setDepth(3)
+      setHitbox(sprite, { bug: 46, rider: 50, crow: 50 }[kind], kind === 'crow' ? 40 : height)
+      const body = sprite.body as Body
+      body.setMaxVelocityY(1200)
+      body.setAllowGravity(kind !== 'crow')
+      body.moves = false
+      const enemy: Enemy = { sprite, kind, mode: 'walk', dir: -1, home: { x, y }, active: false, safeUntil: 0, stomps: 0, kills: 0 }
+      sprite.setData('enemy', enemy)
+      this.enemies.push(enemy)
     }
-  }
-
-  private addEnemy({ kind, row, col }: (typeof ENEMIES)[number], safeUntil = 0) {
-    const height = { bug: 52, rider: 78, crow: 60 }[kind]
-    const x = (col + 0.5) * TILE
-    const y = row * TILE - height / 2
-    const sprite = this.enemyGroup.create(x, y, `${kind}0`) as Sprite
-    sprite.setScale(DOT).setDepth(3)
-    setHitbox(sprite, { bug: 46, rider: 50, crow: 50 }[kind], kind === 'crow' ? 40 : height)
-    const body = sprite.body as Body
-    body.setMaxVelocityY(1200)
-    body.setAllowGravity(kind !== 'crow')
-    body.moves = false
-    const enemy: Enemy = { sprite, kind, mode: 'walk', dir: -1, home: { x, y }, active: false, safeUntil, stomps: 0, kills: 0 }
-    sprite.setData('enemy', enemy)
-    this.enemies.push(enemy)
   }
 
   private createCollisions() {
@@ -343,13 +332,13 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.finished) {
       this.elapsedMs += delta
-      if (this.mode !== 'guide') this.loseTime(delta)
+      this.loseTime(delta)
       this.invincibleMs = Math.max(0, this.invincibleMs - delta)
     }
     const { green } = signalAt(this.elapsedMs)
     if (!this.finished && this.freezeMs <= 0) {
       this.updatePlayer(now, delta)
-      if (this.mode !== 'guide') this.updateSecrets(delta, green)
+      this.updateSecrets(delta, green)
       if (this.inArena) this.boss.update(delta, this.player, this.held)
     }
     this.crowd.update(now, delta, green)
@@ -458,7 +447,7 @@ export class GameScene extends Phaser.Scene {
       this.throwItem(now)
     }
 
-    this.player.x = Phaser.Math.Clamp(this.player.x, (this.inArena ? ARENA_X : 0) + 30, this.mode === 'guide' ? GUIDE_END : WORLD_WIDTH - 30)
+    this.player.x = Phaser.Math.Clamp(this.player.x, (this.inArena ? ARENA_X : 0) + 30, WORLD_WIDTH - 30)
     this.furthestX = Math.max(this.furthestX, this.player.x)
     if (!this.inArena && this.player.x > ARENA_X + 80) this.enterArena()
     if (this.under && this.player.x > (SUBWAY.exit - 0.4) * TILE) this.leaveUnder()
@@ -529,16 +518,11 @@ export class GameScene extends Phaser.Scene {
 
   private onAwning = () => this.tilesBelow().some((tile) => tile.index === TILES.awning)
 
-  /** 下からすり抜けられる段の上に立っている */
-  private onPlatform() {
-    const tiles = (this.player.body as Body).blocked.down ? this.tilesBelow() : []
-    return tiles.length > 0 && tiles.every((tile) => tile.index === TILES.platform)
-  }
-
   /** 段の上で下を押すと、すり抜けて降りる */
   private dropThrough() {
-    if (!this.onPlatform()) return
-    this.dropRow = this.tilesBelow()[0].y
+    const tiles = this.tilesBelow()
+    if (tiles.length === 0 || tiles.some((tile) => tile.index !== TILES.platform)) return
+    this.dropRow = tiles[0].y
     this.groundedAt = -Infinity
     this.wasGrounded = false
     this.player.setVelocityY(220)
@@ -778,11 +762,6 @@ export class GameScene extends Phaser.Scene {
   private removeEnemy(enemy: Enemy) {
     this.enemies = this.enemies.filter((e) => e !== enemy)
     enemy.sprite.destroy()
-    // 操作ガイドでは、何度でも踏めるように出し直す
-    if (this.mode === 'guide') {
-      const { kind, home } = enemy
-      this.time.delayedCall(RESPAWN_MS, () => this.addEnemy({ kind, row: GROUND_ROW, col: home.x / TILE - 0.5 }, this.time.now + 800))
-    }
   }
 
   private touchEnemy(enemy: Enemy) {
@@ -1089,8 +1068,7 @@ export class GameScene extends Phaser.Scene {
     // 進む方向を少し広く見せる
     const target = this.player.x - view * (this.facing > 0 ? 0.36 : 0.5)
     if (this.under) return Phaser.Math.Clamp(target, SUBWAY.from * TILE, (SUBWAY.to + 1) * TILE - view)
-    const end = this.mode === 'guide' ? Math.max(view, GUIDE_END + 30) : WORLD_WIDTH
-    return Phaser.Math.Clamp(target, 0, end - view)
+    return Phaser.Math.Clamp(target, 0, WORLD_WIDTH - view)
   }
 
   private updateCamera(delta: number) {
