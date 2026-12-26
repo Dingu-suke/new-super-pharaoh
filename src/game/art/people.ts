@@ -2,6 +2,10 @@ import { INK, box, label, limb, make, oval, poly, type Ctx, type Draw, type Text
 
 // 体は関節ごとに描画、顔は別画像。顔写真を差し替えても体の動きはそのまま使える。
 
+const SKIN = '#f3c6a0'
+const HOODIE = '#1e1f2b'
+const ORANGE = '#ff7a2f'
+
 type Angles = [upper: number, lower: number]
 type Pose = { armF: Angles; armB: Angles; legF: Angles; legB: Angles; lean?: number; drop?: number }
 
@@ -25,7 +29,7 @@ const runPose = (i: number): Pose => {
 }
 
 const PLAYER_POSES: Record<string, Pose> = {
-  idle: { armF: [0.25, 0.5], armB: [-0.3, 0], legF: [0.18, 0.05], legB: [-0.2, -0.2] },
+  idle: { armF: [-0.5, -0.1], armB: [-0.3, 0], legF: [0.18, 0.05], legB: [-0.2, -0.2] },
   jump: { armF: [2.6, 2.9], armB: [-0.9, -0.3], legF: [1.3, -0.3], legB: [-0.5, -1.1], lean: 4 },
   fall: { armF: [2.0, 2.5], armB: [-2.0, -2.5], legF: [0.7, 0.1], legB: [-0.4, -0.9] },
   dive: { armF: [2.9, 3.1], armB: [-2.9, -3.1], legF: [0.1, 0], legB: [-0.1, 0] },
@@ -40,52 +44,66 @@ const drawPlayer = (pose: Pose): Draw => (c, w, h) => {
   const chest = { x: hip.x + lean, y: hip.y - 24 }
   const leg = (angles: Angles, pants: string) => {
     const foot = limb(c, pants, 13, hip.x, hip.y, 16, ...angles)
-    box(c, '#fff', foot.x - 7, foot.y - 2, 19, 9, 4)
-    box(c, '#ff5a36', foot.x - 7, foot.y + 4, 19, 3, 1)
+    box(c, '#f4f6fb', foot.x - 7, foot.y - 2, 19, 9, 4)
+    box(c, '#9aa1b5', foot.x - 7, foot.y + 4, 19, 3, 1)
   }
   const arm = (angles: Angles, sleeve: string) => {
     const hand = limb(c, sleeve, 11, chest.x, chest.y - 2, 13, ...angles)
-    oval(c, '#f0bd93', hand.x, hand.y, 6)
+    oval(c, SKIN, hand.x, hand.y, 6)
   }
-  arm(pose.armB, '#c9421f')
-  leg(pose.legB, '#1c2750')
-  // リュック
-  box(c, '#1fa39a', chest.x - 28, chest.y - 10, 20, 32, 7)
-  box(c, '#167a74', chest.x - 28, chest.y + 6, 13, 13, 4)
-  leg(pose.legF, '#2b3a73')
-  // パーカー
-  c.strokeStyle = '#ff6a3d'
-  c.lineWidth = 29
+  arm(pose.armB, '#23242f')
+  leg(pose.legB, '#4a5138')
+  // 黒いリュック
+  box(c, '#4b5068', chest.x - 28, chest.y - 10, 20, 32, 7)
+  box(c, '#363a4e', chest.x - 28, chest.y + 6, 13, 13, 4)
+  leg(pose.legF, '#6b7450')
+  // 黒いパーカー。胸のオレンジの四角に、RUNTEQ のキャラクター
+  c.strokeStyle = '#3a3d4d'
+  c.lineWidth = 30
   c.lineCap = 'round'
   c.beginPath(); c.moveTo(hip.x, hip.y - 6); c.lineTo(chest.x, chest.y); c.stroke()
-  box(c, '#fff', chest.x + 4, chest.y - 2, 3, 12)
-  box(c, '#fff', chest.x + 11, chest.y - 2, 3, 9)
-  arm(pose.armF, '#ff7d54')
+  const print = { x: chest.x - 4, y: chest.y - 2 }
+  box(c, ORANGE, print.x, print.y, 18, 20)
+  poly(c, '#5b3fb0', [print.x + 2, print.y + 2, print.x + 8, print.y + 8, print.x + 2, print.y + 10])
+  poly(c, '#5b3fb0', [print.x + 16, print.y + 2, print.x + 10, print.y + 8, print.x + 16, print.y + 10])
+  box(c, '#fff', print.x + 3, print.y + 8, 12, 10, 3)
+  for (const dx of [5, 11]) box(c, INK, print.x + dx, print.y + 11, 2, 3)
+  arm(pose.armF, '#4a4e61')
 }
 
+/** 茶色い髪の前髪を下ろした顔 */
 const drawPlayerHead: Draw = (c) => {
-  oval(c, '#f0bd93', 32, 36, 23, 22)
-  oval(c, '#f0bd93', 11, 38, 5, 6)
-  c.fillStyle = '#2a2230'
-  c.beginPath(); c.ellipse(31, 26, 26, 21, 0, Math.PI, 0); c.fill()
-  poly(c, '#2a2230', [6, 24, 58, 24, 52, 33, 40, 26, 30, 32, 20, 26, 12, 36])
-  for (const x of [30, 46]) {
-    oval(c, '#fff', x, 38, 6, 7)
-    oval(c, INK, x + 2, 39, 3.2, 4.6)
+  const hair = '#6b4028', shade = '#4e2c1c', shine = '#94603c'
+  oval(c, shade, 30, 32, 28, 27)
+  oval(c, SKIN, 35, 38, 22, 20)
+  // 上と横の髪
+  c.fillStyle = hair
+  c.beginPath(); c.ellipse(31, 28, 28, 25, 0, Math.PI, 0); c.fill()
+  poly(c, hair, [3, 26, 20, 26, 20, 38, 15, 54, 8, 48, 3, 38])
+  poly(c, hair, [54, 24, 59, 28, 58, 42, 54, 40])
+  // 目の上まで下ろした前髪
+  poly(c, hair, [12, 22, 58, 22, 58, 32, 53, 29, 50, 35, 44, 29, 39, 35, 33, 29, 27, 36, 22, 30, 17, 38])
+  // 頭頂とえり足の、はねた毛束
+  poly(c, hair, [20, 8, 24, 0, 31, 5, 38, 0, 42, 7])
+  poly(c, hair, [5, 40, 0, 52, 10, 50, 9, 60, 18, 52, 18, 40])
+  for (const [x, y, dx] of [[16, 14, -6], [27, 10, -3], [38, 10, 3], [48, 14, 5]]) {
+    c.strokeStyle = shade
+    c.lineWidth = 2.5
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + dx, y + 8, x + dx, y + 17); c.stroke()
+    c.strokeStyle = shine
+    c.beginPath(); c.moveTo(x + 4, y + 1); c.quadraticCurveTo(x + dx + 4, y + 6, x + dx + 4, y + 11); c.stroke()
   }
+  for (const x of [31, 48]) {
+    oval(c, '#fff', x, 40, 5, 6)
+    oval(c, INK, x + 1, 40, 3.4, 5)
+    box(c, '#fff', x + 1, 37, 2, 2)
+  }
+  oval(c, '#f2a88e', 24, 47, 4, 3)
+  oval(c, '#f2a88e', 53, 47, 3.5, 3)
   c.strokeStyle = '#a4502f'
   c.lineWidth = 2.5
-  c.beginPath(); c.arc(39, 47, 6, 0.2, Math.PI - 0.2); c.stroke()
-  // ヘッドホン
-  c.strokeStyle = '#1fa39a'
-  c.lineWidth = 5
-  c.beginPath(); c.arc(31, 30, 28, Math.PI * 1.02, Math.PI * 1.75); c.stroke()
-  box(c, '#1fa39a', 5, 29, 11, 19, 5)
+  c.beginPath(); c.arc(40, 45, 5, 0.3, Math.PI - 0.3); c.stroke()
 }
-
-const SKIN = '#f3c6a0'
-const HOODIE = '#1e1f2b'
-const ORANGE = '#ff7a2f'
 
 type BossPose = { armL: Angles; armR: Angles; lean: number; cape: number }
 const BOSS_POSES: Record<string, BossPose> = {
