@@ -10,12 +10,17 @@ type Sprite = Phaser.Physics.Arcade.Sprite
 const GROUND_Y = GROUND_ROW * TILE
 const ARENA_X = ARENA_COL * TILE
 
-/** Vim の撃ち方。Vim と同じで j は下、k は上。:wq! は山なり */
+/** Vim の撃ち方。Vim と同じで j は低め、k は高めの扇状。:wq! は山なり */
 export type Pattern = 'jjjjj' | 'kkkkk' | ':wq!'
 const PATTERNS: Pattern[] = ['jjjjj', 'kkkkk', ':wq!']
-const SHOTS = 5
-const SHOT_INTERVAL_MS = 140
-const LOB_GRAVITY = 1400
+/** 口から見た角度(真横が0、下が正)。離れるほど弾のすき間が広がる */
+const FANS: Record<Exclude<Pattern, ':wq!'>, number[]> = {
+  jjjjj: [22, 3, -16, -35, -54],
+  kkkkk: [13, -9, -28, -47, -66],
+}
+const VIM_SPEED = 230
+const FIRE_MS = 500
+const LOB = { gravity: 620, speed: 620, gap: 220 }
 const VSCODE_DROPS = [6.5, 3, 12.5, 9.5]
 
 export class Boss {
@@ -31,8 +36,6 @@ export class Boss {
   private bubble: Phaser.GameObjects.Image
   private timer = 1600
   private turn = 0
-  private shots = 0
-  private lobTargetX = 0
   private drops = 0
   private hitAt = -Infinity
   private down = false
@@ -65,59 +68,53 @@ export class Boss {
 
     if (this.state === 'wait') {
       this.state = 'charge'
-      this.timer = 850 - rage * 100
+      this.timer = 1000
       this.say(this.pattern)
-      if (this.pattern === 'kkkkk') this.sprite.setVelocityY(-700)
       play('charge')
     } else if (this.state === 'charge') {
       this.state = 'fire'
-      this.shots = 0
-      this.lobTargetX = playerX
-    } else if (this.shots < SHOTS) {
-      this.fire(this.shots++, 620 + rage * 70)
-      this.timer = SHOT_INTERVAL_MS
+      this.timer = FIRE_MS
+      this.fire(playerX, VIM_SPEED + rage * 25)
     } else {
       this.state = 'wait'
-      this.timer = 1500 - rage * 200
+      this.timer = 2800 - rage * 250
       this.turn++
       this.bubble.setVisible(false)
       if (!carrying && this.items.countActive() === 0) this.dropVsCode()
     }
   }
 
-  /** 口から吐き出し、すぐに決まった高さへ移って直進 */
-  private fire(index: number, speed: number) {
+  /** 5個を同時に吐き出す */
+  private fire(playerX: number, speed: number) {
     const x = this.sprite.x - 48
     const y = (this.sprite.body as Body).bottom - 128
-    const vim = this.vims.create(x, y, 'vim') as Sprite
-    vim.setScale(DOT).setDepth(6).setAngularVelocity(-360)
-    const body = vim.body as Body
-    body.setCircle(23 / DOT, 15 / DOT, 15 / DOT)
     if (this.pattern === ':wq!') {
       // 狙った位置を中心に、すき間を空けて5か所へ着弾
-      const targetX = this.lobTargetX + (index - 2) * 200
-      const vy = -900
-      const flight = (-vy + Math.sqrt(vy * vy + 2 * LOB_GRAVITY * (GROUND_Y - 30 - y))) / LOB_GRAVITY
-      body.setAllowGravity(true)
-      body.setGravityY(LOB_GRAVITY - this.scene.physics.world.gravity.y)
-      body.setVelocity((targetX - x) / flight, vy)
+      const flight = (LOB.speed + Math.sqrt(LOB.speed ** 2 + 2 * LOB.gravity * (GROUND_Y - 30 - y))) / LOB.gravity
+      for (let i = -2; i <= 2; i++) {
+        const body = this.spit(x, y)
+        body.setAllowGravity(true).setGravityY(LOB.gravity - this.scene.physics.world.gravity.y)
+        body.setVelocity((playerX + i * LOB.gap - x) / flight, -LOB.speed)
+      }
     } else {
-      const lane = this.pattern === 'jjjjj' ? GROUND_Y - 45 : GROUND_Y - 232
-      vim.setData('lane', lane)
-      body.setVelocity(-speed, (lane - y) / 0.16)
+      for (const degrees of FANS[this.pattern]) {
+        const angle = Phaser.Math.DegToRad(degrees)
+        this.spit(x, y).setVelocity(-Math.cos(angle) * speed, Math.sin(angle) * speed)
+      }
     }
     play('shot')
   }
 
+  private spit(x: number, y: number) {
+    const vim = this.vims.create(x, y, 'vim') as Sprite
+    vim.setScale(DOT).setDepth(6).setAngularVelocity(-160)
+    return (vim.body as Body).setCircle(21 / DOT, 17 / DOT, 17 / DOT)
+  }
+
   updateVims() {
     for (const vim of [...this.vims.getChildren()] as Sprite[]) {
-      const body = vim.body as Body
-      const lane = vim.getData('lane') as number | undefined
-      if (lane !== undefined && body.velocity.y !== 0 && (lane - vim.y) * body.velocity.y <= 0) {
-        vim.y = lane
-        body.setVelocityY(0)
-      }
-      if (vim.x < ARENA_X - 100 || (lane === undefined && vim.y > GROUND_Y - 24)) vim.destroy()
+      const rising = (vim.body as Body).velocity.y < 0
+      if (vim.x < ARENA_X - 100 || vim.y > GROUND_Y - 24 || (vim.y < -80 && rising && !(vim.body as Body).allowGravity)) vim.destroy()
     }
   }
 
