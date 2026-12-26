@@ -10,6 +10,8 @@ export const TIME_LIMIT_MS = 150_000
 export const BOSS_HP = 5
 /** VS Code と PHP がボスに与えるダメージ */
 export const DAMAGE = { vscode: 1, php: 0.5 }
+/** PHP が当たったひさじゅが、しびれて動けない時間 */
+export const STUN_MS = 3000
 
 export const PLACES = [
   { col: 0, name: '渋谷駅 ハチ公前' },

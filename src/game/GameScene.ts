@@ -275,7 +275,7 @@ export class GameScene extends Phaser.Scene {
     physics.add.overlap(this.player, this.boss.vims, (_, vim) => {
       if (this.hurt()) (vim as Sprite).destroy()
     })
-    physics.add.overlap(this.player, this.boss.sprite, () => this.hurt())
+    physics.add.overlap(this.player, this.boss.sprite, () => { if (!this.boss.stunned) this.hurt() })
     physics.add.overlap(this.player, this.boss.items, (_, item) => {
       if (this.finished || this.carrying) return
       ;(item as Sprite).destroy()
@@ -779,7 +779,10 @@ export class GameScene extends Phaser.Scene {
     this.burst('spark', x, y, 16)
     this.cameras.main.shake(220, 0.016)
     if (this.boss.hit(this.time.now, DAMAGE[item], item === 'php' ? 'php...' : 'E37!')) this.clear()
-    else this.freeze(90)
+    else {
+      if (item === 'php') this.boss.stun(this.carrying)
+      this.freeze(90)
+    }
   }
 
   // ---- 終了 ----

@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { ARENA_COL, BOSS_HP, GROUND_ROW, TILE } from '../shared/level.ts'
+import { ARENA_COL, BOSS_HP, GROUND_ROW, STUN_MS, TILE } from '../shared/level.ts'
 import { DOT, makeBubble } from './art/draw.ts'
 import { BOSS_HEAD } from './art/people.ts'
 import { play } from './sound.ts'
@@ -34,10 +34,12 @@ export class Boss {
   private view: Phaser.GameObjects.Image
   private head: Phaser.GameObjects.Image
   private bubble: Phaser.GameObjects.Image
+  private zap: Phaser.GameObjects.Image
   private timer = 1600
   private turn = 0
   private drops = 0
   private hitAt = -Infinity
+  private stunMs = 0
   private down = false
 
   constructor(scene: Phaser.Scene) {
@@ -48,8 +50,13 @@ export class Boss {
     this.view = scene.add.image(x, GROUND_Y, 'boss-idle0').setOrigin(0.5, 1).setScale(DOT).setDepth(4)
     this.head = scene.add.image(x, 0, 'boss-head').setScale(DOT).setDepth(5)
     this.bubble = scene.add.image(x, 0, 'boss-head').setOrigin(0.5, 1).setScale(DOT).setDepth(7).setVisible(false)
+    this.zap = scene.add.image(x, 0, 'zap0').setOrigin(0.5, 1).setScale(DOT).setDepth(6).setVisible(false)
     this.vims = scene.physics.add.group({ allowGravity: false })
     this.items = scene.physics.add.group()
+  }
+
+  get stunned() {
+    return this.stunMs > 0
   }
 
   get pattern() {
@@ -61,6 +68,11 @@ export class Boss {
   }
 
   update(delta: number, playerX: number, carrying: boolean) {
+    if (this.stunMs > 0) {
+      this.stunMs -= delta
+      if (this.stunMs <= 0) this.bubble.setVisible(false)
+      return
+    }
     this.timer -= delta
     if (this.timer > 0) return
     // 残り体力が 2/3、1/3 を切るたびに激しくなる
@@ -131,6 +143,7 @@ export class Boss {
     this.vims.clear(true, true)
     if (this.hp <= 0) {
       this.down = true
+      this.stunMs = 0
       this.say(':q')
       this.scene.tweens.add({ targets: [this.view, this.head, this.bubble], alpha: 0, delay: 900, duration: 600 })
       return true
@@ -142,6 +155,14 @@ export class Boss {
     return false
   }
 
+  /** しびれている間は何もできない。その隙に VS Code を拾って当てられる */
+  stun(carrying: boolean) {
+    this.stunMs = STUN_MS
+    this.say('ビリビリ')
+    play('zap')
+    if (!carrying && this.items.countActive() === 0) this.dropVsCode()
+  }
+
   private say(text: string) {
     this.bubble.setTexture(makeBubble(this.scene, text)).setVisible(true)
   }
@@ -149,11 +170,11 @@ export class Boss {
   updateView(now: number) {
     const bottom = (this.sprite.body as Body).bottom
     const flinching = now - this.hitAt < 500
-    const pose = this.down || flinching ? 'down'
+    const pose = this.down || flinching || this.stunned ? 'down'
       : this.state === 'charge' ? 'charge'
       : this.state === 'fire' ? 'fire'
       : `idle${Math.floor(now / 380) % 2}`
-    const shake = pose === 'charge' ? Math.round(Math.sin(now / 18)) * DOT * 2 : 0
+    const shake = pose === 'charge' || this.stunned ? Math.round(Math.sin(now / 18)) * DOT * 2 : 0
     const [headX, headY] = { charge: [20, -6], fire: [-34, 12], down: [26, 4] }[pose] ?? [0, pose === 'idle1' ? DOT : 0]
     const x = Math.round(this.sprite.x / DOT) * DOT + shake
     this.view.setTexture(`boss-${pose}`).setPosition(x, bottom)
@@ -162,6 +183,7 @@ export class Boss {
       .setPosition(x + BOSS_HEAD.x + headX, bottom + BOSS_HEAD.y + headY)
       .setAngle(pose === 'charge' ? 10 : pose === 'fire' ? -8 : pose === 'down' ? 18 : 0)
     this.bubble.setPosition(this.sprite.x, bottom - 250)
+    this.zap.setVisible(this.stunned).setTexture(`zap${Math.floor(now / 90) % 2}`).setPosition(x, bottom)
     if (!this.down) {
       const alpha = now - this.hitAt < 900 && Math.floor(now / 70) % 2 ? 0.3 : 1
       this.view.setAlpha(alpha)

@@ -154,6 +154,15 @@ export function createItems(scene: TextureHost) {
       oval(c, '#c6cede', x, 76, 7)
     }
   })
+  // しびれているひさじゅを包む電気
+  const bolt = [0, 0, 22, 0, 10, 26, 26, 26, -8, 72, 2, 36, -14, 36]
+  for (const step of [0, 1]) {
+    make(scene, `zap${step}`, 300, 250, (c) => {
+      for (const [x, y] of step ? [[40, 30], [230, 10], [150, 160]] : [[90, 0], [250, 110], [30, 140]]) {
+        poly(c, '#ffe93b', bolt.map((v, i) => v + (i % 2 ? y : x)))
+      }
+    })
+  }
   make(scene, 'dust', 20, 20, (c) => oval(c, '#e6e9f2', 10, 10, 9))
   make(scene, 'spark', 14, 14, (c) => box(c, '#ffe27a', 0, 0, 14, 14, 3))
 }
