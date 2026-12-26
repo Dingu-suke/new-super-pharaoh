@@ -5,6 +5,7 @@ import { KI_MAX, NAME_MAX, parseKi, parseName, scoreOf, type Standing, type Stat
 import { Controls } from './Controls.tsx'
 import { Pyramid } from './Ranking.tsx'
 import { ShareBeforeRegister } from './ShareLink.tsx'
+import { SoundButton } from './SoundButton.tsx'
 
 export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -24,6 +25,7 @@ export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: 
           <button className="primary" onClick={onStart}>はじめる</button>
           <Controls />
           <button onClick={onRanking}>ランキング</button>
+          <SoundButton />
         </div>
       </div>
     </main>

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { INITIAL_HUD, type Callbacks } from '../game/GameScene.ts'
 import { listenKeyboard } from '../game/controls.ts'
-import { isMuted, setMuted, startMusic } from '../game/sound.ts'
+import { startMusic } from '../game/sound.ts'
 import { startGame } from '../game/start.ts'
 import { BOSS_HP, LETTERS, SUBWAY } from '../shared/level.ts'
 import { Controls } from './Controls.tsx'
+import { SoundButton } from './SoundButton.tsx'
 import { TouchLayer } from './TouchLayer.tsx'
 
 const THROW_NAMES = { vscode: 'VS Code', vim: 'Vim', php: 'php' }
@@ -18,7 +19,6 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
   const game = useRef<ReturnType<typeof startGame>>(null)
   /** 操作ガイドを開いている間は、時間も敵も曲も止める */
   const [paused, setPaused] = useState(false)
-  const [mute, setMute] = useState(isMuted)
 
   useEffect(() => {
     music.current = startMusic()
@@ -58,9 +58,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
           </span>
           <span className={seconds < 10 ? 'time danger' : 'time'}>{seconds.toFixed(1)}</span>
           <span className="tools">
-            <button onClick={(e) => { setMuted(!mute); setMute(!mute); e.currentTarget.blur() }}>
-              {mute ? '音なし' : '音あり'}
-            </button>
+            <SoundButton />
             <Controls onToggle={setPaused} />
             <button onClick={onQuit}>やめる</button>
           </span>
