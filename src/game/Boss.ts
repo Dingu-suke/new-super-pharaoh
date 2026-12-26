@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { ARENA_COL, BOSS_HP, GROUND_ROW, STUN_MS, TILE, VIM_HEAL } from '../shared/level.ts'
+import { ARENA_COL, BOSS_HP, GROUND_ROW, SAKURA_HP, STUN_MS, TILE, VIM_HEAL } from '../shared/level.ts'
 import { DOT, makeBubble } from './art/draw.ts'
 import { BOSS_HEAD } from './art/people.ts'
 import { play } from './sound.ts'
@@ -55,6 +55,7 @@ export class Boss {
   private timer = 1600
   private turn = 0
   private drops = 0
+  private sakuraDropped = false
   private hitAt = -Infinity
   private stunMs = 0
   private down = false
@@ -202,6 +203,10 @@ export class Boss {
 
   /** VS Code が残っていなければ補充。Vim を持っていても、VS Code に持ち替えられる */
   private dropItems(held: Held | null) {
+    if (this.hp <= SAKURA_HP && !this.sakuraDropped) {
+      this.sakuraDropped = true
+      this.drop('sakura', 1.5)
+    }
     const items = [...this.items.getChildren()] as Sprite[]
     if (held === 'vscode' || items.some((item) => item.texture.key === 'vscode')) return
     const { vscode, vim } = DROPS[this.drops++ % DROPS.length]

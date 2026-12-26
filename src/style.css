@@ -187,6 +187,7 @@ tr.me { background: var(--orange); color: var(--ink); }
 .letters .hits { flex-basis: 100%; padding-top: 6px; }
 .letters .on { color: #fff; background: var(--orange); }
 .letters b { padding: 4px; font-weight: 400; background: #6f74b8; }
+.letters b.invincible { color: var(--ink); background: #ffb3d1; text-shadow: none; }
 .time { font-size: 48px; line-height: 1; }
 .time.danger { color: var(--yellow); }
 .tools { justify-self: end; display: flex; gap: 10px; pointer-events: auto; }

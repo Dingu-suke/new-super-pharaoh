@@ -110,6 +110,16 @@ export const PHPS = [
   { col: 48, row: 7 }, { col: 83, row: 2 }, { col: 111, row: 2 }, { col: 157, row: 5 },
 ]
 
+/** 古のエディタ。取ると無敵になる。サクラエディタはボス戦で1回だけ落ちてくる */
+export const EDITORS = { hidemaru: '秀丸エディタ', terapad: 'TeraPad', sakura: 'サクラエディタ' }
+export type Editor = keyof typeof EDITORS
+export const EDITOR_SPOTS: { key: Editor; col: number; row: number }[] = [
+  { key: 'hidemaru', col: 78, row: 5 }, { key: 'terapad', col: 134, row: 5 },
+]
+export const INVINCIBLE_MS = 8000
+/** ひさじゅの残り体力がこれ以下になると、サクラエディタが落ちてくる */
+export const SAKURA_HP = 3
+
 /** IKEA の50円ソフトクリーム。売り場の前で立ち止まると買えて、時間が増える(1回だけ) */
 export const SOFT = { col: 144.5, buyMs: 900, gainMs: 5000 }
 

@@ -1,4 +1,4 @@
-import { LETTERS, TILE } from '../../shared/level.ts'
+import { LETTERS, TILE, type Editor } from '../../shared/level.ts'
 import { INK, box, drawVim, label, make, oval, poly, type Ctx, type Draw, type TextureHost } from './draw.ts'
 
 /**
@@ -54,6 +54,29 @@ const drawVsCode: Draw = (c, w, h) => {
   c.restore()
 }
 
+/** 古のエディタ。どれも本家のロゴではなく、名前から連想した絵 */
+const EDITOR_ART: Record<Editor, Draw> = {
+  hidemaru: (c) => {
+    box(c, '#2f6fd0', 0, 0, 64, 64, 14)
+    oval(c, '#fff', 32, 32, 25)
+    label(c, '秀', '#c8303c', 31, 32)
+  },
+  terapad: (c) => {
+    box(c, '#fff', 4, 6, 56, 58, 6)
+    box(c, '#e0523a', 4, 6, 56, 14, 4)
+    for (const x of [16, 32, 48]) box(c, INK, x - 2, 0, 5, 12, 2)
+    label(c, 'TP', '#30384f', 31, 42)
+  },
+  sakura: (c) => {
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2 - Math.PI / 2
+      oval(c, '#ff9ac2', 32 + Math.cos(angle) * 18, 33 + Math.sin(angle) * 18, 14)
+    }
+    oval(c, '#ffd9e8', 32, 33, 13)
+    oval(c, '#e0487f', 32, 33, 5)
+  },
+}
+
 const board = (c: Ctx, y: number) => {
   box(c, '#35e0c2', 4, y, 66, 7, 3)
   box(c, '#1a9c88', 4, y + 5, 66, 3, 1)
@@ -74,6 +97,8 @@ export function createItems(scene: TextureHost) {
     poly(c, '#24a148', [30, 5, 55, 30, 30, 55, 5, 30])
     label(c, 'V', '#fff', 29, 30)
   })
+
+  for (const [key, draw] of Object.entries(EDITOR_ART)) make(scene, key, 64, 66, draw)
 
   for (const step of [0, 1]) {
     make(scene, `bug${step}`, 64, 52, (c) => {

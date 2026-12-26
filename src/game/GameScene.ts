@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import {
-  ARENA_COL, BOARD_STOMPS, BOSS_HP, CHECKPOINTS, COINS, COLS, CROSSING, DAMAGE, ENEMIES, GROUND_ROW, HACHI_COL, HACHI_WAIT_MS,
-  LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type EnemyKind,
+  ARENA_COL, BOARD_STOMPS, BOSS_HP, CHECKPOINTS, COINS, COLS, CROSSING, DAMAGE, EDITORS, EDITOR_SPOTS, ENEMIES, GROUND_ROW, HACHI_COL, HACHI_WAIT_MS,
+  INVINCIBLE_MS, LETTERS, OBSTACLES, PHPS, PLACES, PLATFORMS, ROWS, SOFT, SUBWAY, TILE, TIME_LIMIT_MS, isGap, signalAt, type Editor, type EnemyKind,
 } from '../shared/level.ts'
 import { ONE_UP, emptyStats, type Stats } from '../shared/score.ts'
 import { Boss, type Held } from './Boss.ts'
@@ -25,6 +25,8 @@ export type Hud = {
   phps: number
   /** ダメージの回数 */
   hits: number
+  /** 無敵の残り時間 */
+  invincibleMs: number
   /** ドカンの上にいて、下を押すと入れる */
   onPipe: boolean
 }
@@ -56,7 +58,8 @@ const PIPE_MS = 420
 /** 人混みの中での速さの割合 */
 const CROWD_SLOW = 0.5
 const COYOTE_MS = 90
-const INVINCIBLE_MS = 1500
+/** ダメージ直後に、続けて当たらない時間 */
+const HURT_SAFE_MS = 1500
 
 const ENEMY_SPEED: Record<EnemyKind, number> = { bug: 85, rider: 130, crow: 70 }
 const BOARD_SPEED = 780
@@ -84,7 +87,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, phps: 0, hits: 0, onPipe: false,
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, held: null, phps: 0, hits: 0, invincibleMs: 0, onPipe: false,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -118,6 +121,10 @@ export class GameScene extends Phaser.Scene {
   private chain = 0
   private held: Held | null = null
   private phps = 0
+  /** 古のエディタによる無敵の残り時間 */
+  private invincibleMs = 0
+  /** 無敵中に連続で倒した段階 */
+  private rushKills = 0
   private inArena = false
   /** シブチカを通行中 */
   private under = false
@@ -257,6 +264,7 @@ export class GameScene extends Phaser.Scene {
     for (const { col, row } of COINS) addPickup('coin', col, row)
     for (const { char, col, row } of LETTERS) addPickup(`letter-${char}`, col, row).setData('char', char)
     for (const { col, row } of PHPS) addPickup('php', col, row).setData('php', true)
+    for (const { key, col, row } of EDITOR_SPOTS) addPickup(key, col, row).setData('editor', key)
     physics.add.overlap(this.player, pickups, (_, item) => this.pickUp(item as Sprite))
 
     physics.add.overlap(this.player, this.enemyGroup, (_, sprite) =>
@@ -273,7 +281,10 @@ export class GameScene extends Phaser.Scene {
 
     this.throws = physics.add.group({ allowGravity: false })
     physics.add.overlap(this.player, this.boss.vims, (_, vim) => {
-      if (this.hurt()) (vim as Sprite).destroy()
+      const { x, y } = vim as Sprite
+      if (this.invincibleMs > 0) this.burst('spark', x, y, 6)
+      else if (!this.hurt()) return
+      ;(vim as Sprite).destroy()
     })
     physics.add.overlap(this.player, this.boss.sprite, () => { if (!this.boss.stunned) this.hurt() })
     physics.add.overlap(this.player, this.boss.items, (_, item) => {
@@ -299,6 +310,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.finished) {
       this.elapsedMs += delta
       this.loseTime(delta)
+      this.invincibleMs = Math.max(0, this.invincibleMs - delta)
     }
     const { green } = signalAt(this.elapsedMs)
     if (!this.finished && this.freezeMs <= 0) {
@@ -334,6 +346,7 @@ export class GameScene extends Phaser.Scene {
       held: this.held,
       phps: this.phps,
       hits: this.stats.hits,
+      invincibleMs: this.invincibleMs,
       onPipe: this.onPipe(),
     })
   }
@@ -488,7 +501,7 @@ export class GameScene extends Phaser.Scene {
 
   private fall() {
     this.hurtAt = -Infinity
-    this.hurt()
+    this.hurt(true)
     if (this.finished) return
     const col = CHECKPOINTS.filter((c) => c * TILE <= this.furthestX).pop()!
     this.player.setPosition(col * TILE, GROUND_Y - 60)
@@ -597,7 +610,9 @@ export class GameScene extends Phaser.Scene {
     const char = item.getData('char') as string | undefined
     const { x, y } = item
     const php = item.getData('php') as boolean | undefined
+    const editor = item.getData('editor') as Editor | undefined
     item.destroy()
+    if (editor) return this.becomeInvincible(editor)
     if (php) {
       this.phps++
       this.burst('spark', x, y, 8)
@@ -614,6 +629,15 @@ export class GameScene extends Phaser.Scene {
     this.burst('spark', x, y, 12)
     this.popup(x, y - 50, this.stats.letters === LETTERS.length ? 'RUNTEQ!' : char)
     play(this.stats.letters === LETTERS.length ? 'oneUp' : 'letter')
+  }
+
+  private becomeInvincible(editor: Editor) {
+    this.invincibleMs = INVINCIBLE_MS
+    this.rushKills = 0
+    this.popup(this.player.x, this.player.y - 150, EDITORS[editor], '#ffb3d1')
+    this.popup(this.player.x, this.player.y - 105, '無敵')
+    this.burst('spark', this.player.x, this.player.y, 16)
+    play('invincible')
   }
 
   // ---- 敵 ----
@@ -670,6 +694,12 @@ export class GameScene extends Phaser.Scene {
     const falling = player.velocity.y > 60 && player.bottom - body.top < 44
 
     if (falling) return this.stomp(enemy, now)
+    if (this.invincibleMs > 0 && enemy.mode === 'walk') {
+      this.rushKills = this.combo(this.rushKills, enemy.sprite.x, enemy.sprite.y - 50)
+      this.tossAway(enemy.sprite)
+      this.removeEnemy(enemy)
+      return
+    }
     if (now < enemy.safeUntil) return
     if (enemy.mode === 'board') {
       this.kick(enemy, now)
@@ -742,10 +772,10 @@ export class GameScene extends Phaser.Scene {
     return step + 1
   }
 
-  /** ダメージを受けたら true */
-  private hurt() {
+  /** ダメージを受けたら true。落下だけは無敵中も数える */
+  private hurt(fell = false) {
     const now = this.time.now
-    if (this.finished || now - this.hurtAt < INVINCIBLE_MS) return false
+    if (this.finished || now - this.hurtAt < HURT_SAFE_MS || (this.invincibleMs > 0 && !fell)) return false
     this.hurtAt = now
     this.stats.hits++
     this.runMs = 0
@@ -761,9 +791,15 @@ export class GameScene extends Phaser.Scene {
 
   /** VS Code を持っている間は、Vim に触れても拾わない */
   private pickUpItem(item: Sprite) {
+    if (this.finished) return
+    const { key } = item.texture
+    if (key in EDITORS) {
+      item.destroy()
+      return this.becomeInvincible(key as Editor)
+    }
     const landed = (item.body as Body).blocked.down
-    const picked: Held = item.texture.key === 'vscode' ? 'vscode' : 'vim'
-    if (this.finished || this.held === 'vscode' || this.held === picked || (picked === 'vim' && !landed)) return
+    const picked: Held = key === 'vscode' ? 'vscode' : 'vim'
+    if (this.held === 'vscode' || this.held === picked || (picked === 'vim' && !landed)) return
     item.destroy()
     this.held = picked
     this.hint.setVisible(false)
@@ -888,13 +924,14 @@ export class GameScene extends Phaser.Scene {
     const pose = this.playerPose(now)
     const x = snap(this.player.x)
     const y = snap(body.bottom)
-    const alpha = now - this.hurtAt < INVINCIBLE_MS && !this.finished && Math.floor(now / 80) % 2 ? 0.35 : 1
+    const alpha = now - this.hurtAt < HURT_SAFE_MS && !this.finished && Math.floor(now / 80) % 2 ? 0.35 : 1
     const bob = pose.startsWith('run') ? (Math.floor(this.runDistance / 68) % 2) * DOT * 2 : pose === 'idle' ? (Math.floor(now / 420) % 2) * DOT : 0
     const lean = pose.startsWith('run') ? 8 : pose === 'hurt' ? -8 : pose === 'throw' ? 8 : 0
     this.bodyView.setTexture(`player-${pose}`).setPosition(x, y).setFlipX(this.facing < 0).setAlpha(alpha)
     this.headView
       .setPosition(x + (PLAYER_HEAD.x + lean) * this.facing, y + PLAYER_HEAD.y + bob)
       .setFlipX(this.facing < 0).setAlpha(alpha)
+    this.tintPlayer(now)
     this.carryView.setVisible(this.held !== null).setTexture(this.held === 'vim' ? 'vim-item' : 'vscode').setPosition(x, y - 156)
 
     this.trailTimer -= delta
@@ -907,6 +944,18 @@ export class GameScene extends Phaser.Scene {
       for (const ghost of ghosts) ghost.setScale(DOT).setFlipX(this.facing < 0).setAlpha(0.3).setDepth(2)
       this.tweens.add({ targets: ghosts, alpha: 0, duration: 180, onComplete: () => ghosts.forEach((ghost) => ghost.destroy()) })
     }
+  }
+
+  /** 無敵中は虹色に点滅。終わりの2秒は点滅を遅くして知らせる */
+  private tintPlayer(now: number) {
+    const views = [this.bodyView, this.headView]
+    if (this.invincibleMs <= 0) {
+      for (const view of views) view.clearTint()
+      return
+    }
+    const step = Math.floor(now / (this.invincibleMs < 2000 ? 200 : 70))
+    const color = [0xffffff, 0xff9ac2, 0xffe27a, 0x8dffb0, 0x8fd3ff][step % 5]
+    for (const view of views) view.setTint(color)
   }
 
   private cameraTarget() {
