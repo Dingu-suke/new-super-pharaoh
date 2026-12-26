@@ -194,6 +194,7 @@ tr.me { background: var(--orange); color: var(--ink); }
 .boss { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); inset-inline: 0; display: flex; justify-content: center; align-items: center; gap: 6px; }
 .boss i { width: 32px; height: 12px; border: 2px solid var(--ink); background: #0008; }
 .boss i.on { background: #24a148; }
+.boss i.half { background: linear-gradient(90deg, #24a148 50%, #0008 50%); }
 .place { position: absolute; top: 30%; inset-inline: 0; font-size: 32px; line-height: 1.3; text-align: center; pointer-events: none; animation: place 2.2s steps(12) both; }
 @keyframes place { 0% { opacity: 0; transform: translateX(-60px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(60px); } }
 .key-hint { position: absolute; bottom: 20px; inset-inline: 0; text-align: center; pointer-events: none; }

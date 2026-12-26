@@ -6,10 +6,10 @@ export const COLS = 196
 export const GROUND_ROW = 10
 export const ARENA_COL = 176
 
-export const TIME_LIMIT_MS = 120_000
-export const BOSS_HP = 6
+export const TIME_LIMIT_MS = 150_000
+export const BOSS_HP = 5
 /** VS Code と PHP がボスに与えるダメージ */
-export const DAMAGE = { vscode: 2, php: 1 }
+export const DAMAGE = { vscode: 1, php: 0.5 }
 
 export const PLACES = [
   { col: 0, name: '渋谷駅 ハチ公前' },

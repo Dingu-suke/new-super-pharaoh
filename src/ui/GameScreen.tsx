@@ -52,7 +52,7 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
         {hud.bossHp !== null && (
           <div className="boss" aria-label={`ひさじゅ 残り ${hud.bossHp}`}>
             ひさじゅ
-            {Array.from({ length: BOSS_HP }, (_, i) => <i key={i} className={i < hud.bossHp! ? 'on' : ''} />)}
+            {Array.from({ length: BOSS_HP }, (_, i) => <i key={i} className={hud.bossHp! >= i + 1 ? 'on' : hud.bossHp! > i ? 'half' : ''} />)}
           </div>
         )}
         {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
