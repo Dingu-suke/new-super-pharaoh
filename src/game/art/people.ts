@@ -1,4 +1,4 @@
-import { INK, box, drawVim, limb, make, oval, poly, type Ctx, type Draw, type TextureHost } from './draw.ts'
+import { INK, box, label, limb, make, oval, poly, type Ctx, type Draw, type TextureHost } from './draw.ts'
 
 // 体は関節ごとに描画、顔は別画像。顔写真を差し替えても体の動きはそのまま使える。
 
@@ -83,6 +83,10 @@ const drawPlayerHead: Draw = (c) => {
   box(c, '#1fa39a', 5, 29, 11, 19, 5)
 }
 
+const SKIN = '#f3c6a0'
+const HOODIE = '#1e1f2b'
+const ORANGE = '#ff7a2f'
+
 type BossPose = { armL: Angles; armR: Angles; lean: number; cape: number }
 const BOSS_POSES: Record<string, BossPose> = {
   idle0: { armL: [-0.35, 0.1], armR: [0.35, -0.1], lean: 0, cape: 0 },
@@ -92,46 +96,91 @@ const BOSS_POSES: Record<string, BossPose> = {
   down: { armL: [-2.3, -1.6], armR: [2.3, 1.6], lean: 24, cape: 30 },
 }
 
+/** 黒いパーカーに、オレンジの RUNTEQ を3段重ねたロゴ。背中の緑のマントだけが Vim に支配された証 */
 const drawBoss = ({ armL, armR, lean, cape }: BossPose): Draw => (c, w, h) => {
   const x = w / 2
   const top = { x: x + lean, y: h - 118 }
   poly(c, '#0b5c2b', [top.x - 34, top.y - 12, top.x + 40, top.y - 12, x + 78 + cape, h - 14, x + 36 + cape, h - 26, x + 10, h - 12, x - 40 + cape / 2, h - 24, x - 66 + cape / 2, h - 10])
   for (const side of [-1, 1]) {
-    limb(c, '#1a1c2c', 34, x + side * 26, h - 52, 18, side * 0.12, 0)
-    box(c, '#0d0e18', x + side * 26 - 28, h - 16, 48, 16, 8)
+    limb(c, '#33416b', 34, x + side * 26, h - 52, 18, side * 0.12, 0)
+    box(c, '#f4f6fb', x + side * 26 - 28, h - 16, 48, 16, 8)
+    box(c, ORANGE, x + side * 26 - 28, h - 6, 48, 6, 3)
   }
-  c.strokeStyle = '#262a40'
-  c.lineWidth = 84
+  c.strokeStyle = HOODIE
+  c.lineWidth = 104
   c.lineCap = 'round'
   c.beginPath(); c.moveTo(x, h - 74); c.lineTo(top.x, top.y + 22); c.stroke()
   for (const [side, angles] of [[1, armR], [-1, armL]] as const) {
-    const hand = limb(c, '#323755', 28, top.x + side * 44, top.y + 8, 32, ...angles)
-    oval(c, '#e8b48b', hand.x, hand.y, 16)
+    const hand = limb(c, '#2c2e3d', 28, top.x + side * 44, top.y + 8, 32, ...angles)
+    oval(c, SKIN, hand.x, hand.y, 16)
   }
-  drawVim(c, (x + top.x) / 2 - 4, h - 80)
+  // フードとひも
+  oval(c, '#2c2e3d', top.x - 4, top.y - 2, 48, 18)
+  oval(c, '#12131b', top.x - 6, top.y - 6, 34, 11)
+  for (const dx of [-22, 10]) box(c, '#e6e9f2', top.x + dx, top.y + 8, 4, 22, 2)
+  // 上の段ほど手前に重なる
+  for (const [i, color] of ['#8f431f', '#c2571f', ORANGE].entries()) {
+    const logo = { x: x + lean * 0.4, y: h - 48 - i * 16 }
+    for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) label(c, 'RUNTEQ', HOODIE, logo.x + dx, logo.y + dy)
+    label(c, 'RUNTEQ', color, logo.x, logo.y)
+  }
+}
+
+/** くしゃっとした巻き毛の束。中心から外へ向かう向きに、うねった線で描く */
+const CURLS = Array.from({ length: 46 }, (_, i) => {
+  const ring = i < 17 ? 0 : i < 33 ? 1 : 2
+  const [start, count] = [[0, 17], [17, 16], [33, 13]][ring]
+  const angle = Math.PI * (0.95 + (1.1 * (i - start)) / (count - 1))
+  const [rx, ry] = [[51, 46], [41, 34], [31, 21]][ring]
+  return { x: 67 + Math.cos(angle) * rx, y: 58 + Math.sin(angle) * ry, angle: angle + Math.sin(i * 2.4) * 0.9, flip: i % 2 ? 1 : -1 }
+})
+
+const drawCurl = (c: Ctx, { x, y, angle, flip }: (typeof CURLS)[number], color: string, width: number, shift = 0) => {
+  c.save()
+  c.translate(x + shift, y + shift)
+  c.rotate(angle)
+  c.strokeStyle = color
+  c.lineWidth = width
+  c.lineCap = 'round'
+  c.beginPath(); c.moveTo(-9, 0); c.bezierCurveTo(-4, -9 * flip, 3, 8 * flip, 9, -3 * flip); c.stroke()
+  c.restore()
 }
 
 const drawBossHead = (open: boolean): Draw => (c) => {
-  oval(c, '#e8b48b', 66, 74, 50, 50)
-  oval(c, '#e8b48b', 116, 78, 9, 13)
-  c.fillStyle = '#20181c'
-  c.beginPath(); c.ellipse(68, 54, 55, 46, 0, Math.PI, 0); c.fill()
-  poly(c, '#20181c', [13, 50, 123, 50, 120, 82, 108, 62, 84, 56, 56, 64, 30, 56, 18, 68])
-  // メガネ
-  for (const x of [40, 80]) {
-    box(c, '#fff', x - 15, 66, 31, 22, 8)
-    oval(c, open ? '#24a148' : INK, x - 4, 77, 6)
-    c.strokeStyle = INK
-    c.lineWidth = 4
-    c.beginPath(); c.roundRect(x - 16, 65, 33, 24, 8); c.stroke()
-  }
-  if (open) {
-    oval(c, '#5c1420', 52, 107, 17, 14)
-    oval(c, '#7dffa8', 48, 107, 10, 8)
-  } else {
-    c.strokeStyle = '#7a3324'
+  oval(c, '#b98328', 67, 52, 53, 44)
+  for (const x of [19, 115]) oval(c, SKIN, x, 80, 9, 13)
+  oval(c, SKIN, 66, 74, 47, 46)
+  oval(c, SKIN, 65, 89, 45, 36)
+  for (const x of [32, 92]) oval(c, '#f2ab90', x, 95, 9, 6)
+  oval(c, '#b98328', 67, 35, 46, 18)
+  for (const curl of CURLS) drawCurl(c, curl, '#b98328', 11, 1)
+  for (const curl of CURLS) drawCurl(c, curl, '#e9bd4c', 7)
+  for (const curl of CURLS) drawCurl(c, curl, '#fbe9a0', 2.5, -2)
+  c.lineCap = 'round'
+  for (const [x, dir] of [[42, 1], [82, -1]] as const) {
+    c.strokeStyle = '#6b4a34'
     c.lineWidth = 5
-    c.beginPath(); c.moveTo(38, 105); c.quadraticCurveTo(56, 114, 72, 100); c.stroke()
+    c.beginPath(); c.moveTo(x - 11, 65 + (open ? -dir * 3 : dir)); c.lineTo(x + 11, 65 + (open ? dir * 3 : -dir)); c.stroke()
+    if (open) {
+      oval(c, '#fff', x, 77, 11, 7)
+      oval(c, '#24a148', x - 3, 77, 6)
+    } else {
+      // 笑うと細くなる目
+      c.strokeStyle = INK
+      c.lineWidth = 5
+      c.beginPath(); c.moveTo(x - 10, 79); c.quadraticCurveTo(x, 71, x + 10, 79); c.stroke()
+    }
+  }
+  oval(c, '#e0a27c', 60, 90, 9, 6)
+  oval(c, SKIN, 60, 87, 8, 5)
+  if (open) {
+    oval(c, '#5c1420', 58, 108, 18, 13)
+    oval(c, '#7dffa8', 54, 109, 11, 8)
+  } else {
+    c.fillStyle = '#8a2f2a'
+    c.beginPath(); c.moveTo(36, 100); c.quadraticCurveTo(60, 106, 84, 100); c.quadraticCurveTo(78, 119, 60, 119); c.quadraticCurveTo(42, 119, 36, 100); c.fill()
+    c.fillStyle = '#fff'
+    c.beginPath(); c.moveTo(41, 102); c.quadraticCurveTo(60, 107, 79, 102); c.lineTo(75, 110); c.quadraticCurveTo(60, 114, 45, 110); c.closePath(); c.fill()
   }
 }
 
