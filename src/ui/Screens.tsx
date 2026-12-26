@@ -3,7 +3,7 @@ import { fetchStanding, submitScore } from '../api.ts'
 import { drawTitle } from '../game/art/title.ts'
 import { KI_MAX, NAME_MAX, parseKi, parseName, scoreOf, type Standing, type Stats } from '../shared/score.ts'
 import { Pyramid } from './Ranking.tsx'
-import { ShareLink } from './ShareLink.tsx'
+import { ShareBeforeRegister } from './ShareLink.tsx'
 
 export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -122,7 +122,7 @@ function ResultPlace({ stats, playId, score, me, onRetry, onRegistered, onTitle 
             : (
               <div className="buttons">
                 <button className="primary" onClick={() => setOpen(true)}>ランキングに登録</button>
-                <ShareLink score={score} me={me ?? null} />
+                <ShareBeforeRegister score={score} me={me ?? null} onRegister={() => setOpen(true)} />
                 <button onClick={onRetry}>もう一度</button>
                 <button onClick={onTitle}>タイトルへ</button>
               </div>
