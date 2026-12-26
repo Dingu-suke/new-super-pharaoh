@@ -25,6 +25,8 @@ export type Hud = {
   phps: number
   /** ダメージの回数 */
   hits: number
+  /** ドカンの上にいて、下を押すと入れる */
+  onPipe: boolean
 }
 export type Callbacks = {
   onHud: (hud: Hud) => void
@@ -49,6 +51,8 @@ const ACCEL = { ground: 3800, turn: 7000, stop: 4600, air: 3000 }
 const JUMP_SPEED = 1140
 const FALL_EXTRA_GRAVITY = 800
 const DIVE_SPEED = 1300
+/** ドカンに沈む時間 */
+const PIPE_MS = 420
 /** 人混みの中での速さの割合 */
 const CROWD_SLOW = 0.5
 const COYOTE_MS = 90
@@ -80,7 +84,7 @@ type Enemy = {
 }
 
 export const INITIAL_HUD: Hud = {
-  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, carrying: false, phps: 0, hits: 0,
+  remainingMs: TIME_LIMIT_MS, place: PLACES[0].name, letters: '', bossHp: null, carrying: false, phps: 0, hits: 0, onPipe: false,
 }
 
 /** PHP の連投間隔。まとめ投げでボス戦が一瞬で終わるのを防ぐ */
@@ -117,6 +121,8 @@ export class GameScene extends Phaser.Scene {
   private inArena = false
   /** シブチカを通行中 */
   private under = false
+  /** ドカンに沈んでいる残り時間 */
+  private sinkMs = 0
   private crowd!: Crowd
   private photo!: PhotoGroup
   private furthestX = 0
@@ -186,6 +192,7 @@ export class GameScene extends Phaser.Scene {
     for (const p of PLATFORMS) {
       for (let i = 0; i < p.width; i++) data[p.row][p.col + i] = p.kind === 'awning' ? TILES.awning : TILES.platform
     }
+    for (const row of [1, 2]) for (const col of [0, 1]) data[GROUND_ROW - row][SUBWAY.pipe + col] = TILES.wall
     for (const o of OBSTACLES) for (let i = 1; i <= o.height; i++) data[GROUND_ROW - i][o.col] = TILES.wall
 
     const map = this.make.tilemap({ data, tileWidth: TILE / DOT, tileHeight: TILE / DOT })
@@ -330,6 +337,7 @@ export class GameScene extends Phaser.Scene {
       carrying: this.carrying,
       phps: this.phps,
       hits: this.stats.hits,
+      onPipe: this.onPipe(),
     })
   }
 
@@ -340,6 +348,7 @@ export class GameScene extends Phaser.Scene {
 
   private updatePlayer(now: number, delta: number) {
     const body = this.player.body as Body
+    if (this.sinkMs > 0) return this.sink(delta)
     const direction = controls.move
     const grounded = body.blocked.down
     if (direction !== 0) this.facing = direction > 0 ? 1 : -1
@@ -379,7 +388,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (isBuffered('dive')) {
       consume('dive')
-      if (grounded && this.atStairs()) return this.goUnder()
+      if (this.onPipe()) return this.enterPipe()
       if (!grounded && !this.diving) {
         this.diving = true
         body.setVelocity(0, DIVE_SPEED)
@@ -406,20 +415,40 @@ export class GameScene extends Phaser.Scene {
     if (this.diving) {
       this.cameras.main.shake(110, 0.008)
       play('land')
-      if (this.atStairs()) this.goUnder()
     }
     this.diving = false
   }
 
   // ---- シブチカ ----
 
-  private atStairs() {
-    return !this.under && Math.abs(this.player.x / TILE - SUBWAY.enter) < 1.1
+  private onPipe() {
+    const body = this.player.body as Body
+    return !this.under && this.sinkMs <= 0 && body.blocked.down && body.bottom < GROUND_Y - TILE
+      && Math.abs(this.player.x / TILE - SUBWAY.pipe - 1) < 1.2
   }
 
-  private goUnder() {
+  private enterPipe() {
+    const body = this.player.body as Body
+    this.sinkMs = PIPE_MS
+    body.moves = false
+    body.checkCollision.none = true
+    for (const view of [this.bodyView, this.headView]) view.setDepth(0)
+    play('pipe')
+  }
+
+  private sink(delta: number) {
+    const body = this.player.body as Body
+    const x = (SUBWAY.pipe + 1) * TILE
+    body.reset(this.player.x + (x - this.player.x) * 0.25, this.player.y + (150 * delta) / PIPE_MS)
+    this.sinkMs -= delta
+    if (this.sinkMs > 0) return
+    body.moves = true
+    body.checkCollision.none = false
+    this.bodyView.setDepth(5)
+    this.headView.setDepth(6)
     this.under = true
-    this.warp(SUBWAY.enter, SUBWAY.groundRow)
+    // 地下では、天井のドカンから落ちてくる
+    this.warp(SUBWAY.arrive, SUBWAY.groundRow - 3)
   }
 
   private leaveUnder() {

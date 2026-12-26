@@ -56,9 +56,10 @@ export function GameScreen({ onClear, onGameOver, onQuit }: Props) {
           </div>
         )}
         {!inBoss && <p className="place" key={hud.place}>{hud.place}</p>}
+        {hud.onPipe && <p className="key-hint">↓ か S キーでシブチカへ</p>}
         {canThrow && <p className="key-hint">E キーで投げる</p>}
       </div>
-      <TouchLayer canThrow={canThrow} />
+      <TouchLayer canThrow={canThrow} onPipe={hud.onPipe} />
     </main>
   )
 }

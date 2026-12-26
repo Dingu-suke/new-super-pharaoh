@@ -132,17 +132,38 @@ function drawPoliceLamp(c: Ctx, w: number, h: number) {
 
 // ---- シブチカ ----
 
-/** 地下への階段。entrance は入口、そうでなければ A6a 出口 */
-const drawStairs = (entrance: boolean): Draw => (c, w, h) => {
-  const color = entrance ? '#1b4fa8' : '#f6c62d', ink = entrance ? WHITE : INK
+/** 緑のドカン。flip は天井から下向きに出ているもの */
+const drawPipe = (flip: boolean): Draw => (c, w, h) => {
+  const body = (color: string, x: number, width: number) => box(c, color, x, 0, width, h)
+  body('#1c8a3c', 10, w - 20)
+  body('#4fd06a', 20, 14)
+  body('#9af0a4', 24, 5)
+  body('#11622a', w - 34, 24)
+  const y = flip ? h - 40 : 0
+  box(c, '#1c8a3c', 0, y, w, 40, 4)
+  box(c, '#4fd06a', 10, y, 16, 40)
+  box(c, '#9af0a4', 15, y, 6, 40)
+  box(c, '#11622a', w - 30, y, 26, 40)
+  box(c, INK, 6, flip ? y - 4 : y + 40, w - 12, 4)
+}
+
+/** ドカンの上に浮かぶ案内 */
+const drawPipeSign: Draw = (c, w) => {
+  box(c, '#fff', 0, 0, w, 58, 8)
+  box(c, '#1b4fa8', 5, 5, w - 10, 48, 6)
+  label(c, 'シブチカ', WHITE, w / 2, 29)
+  poly(c, YELLOW, [w / 2 - 10, 64, w / 2 + 10, 64, w / 2 + 10, 80, w / 2 + 24, 80, w / 2, 104, w / 2 - 24, 80, w / 2 - 10, 80])
+}
+
+/** A6a 出口の階段 */
+const drawStairs: Draw = (c, w, h) => {
   box(c, '#8d94ab', 6, 50, w - 12, h - 50, 4)
   box(c, '#0d1226', 16, 58, w - 32, h - 58)
   for (let i = 0; i < 5; i++) box(c, ['#5b6078', '#4d526a', '#40455c', '#33384e', '#272b40'][i], 16 + i * 9, h - 12 - i * 14, w - 32 - i * 18, 14)
   box(c, '#c6cede', 0, h - 8, w, 8)
   box(c, '#fff', 0, 0, w, 54, 6)
-  box(c, color, 4, 4, w - 8, 46, 4)
-  label(c, entrance ? 'シブチカ' : 'A6a', ink, w / 2, 27)
-  if (entrance) label(c, '↓', YELLOW, w / 2, 86, 1)
+  box(c, YELLOW, 4, 4, w - 8, 46, 4)
+  label(c, 'A6a', INK, w / 2, 27)
 }
 
 const SUBWAY_SHOPS: [name: string, color: string, light: string][] = [
@@ -157,7 +178,7 @@ const drawSubway: Draw = (c, w, h) => {
   box(c, '#d6cdb8', TILE, top, w - TILE * 2, 14)
   for (let x = TILE + 40; x < w - 160; x += 190) box(c, '#fff', x, top + 4, 120, 9, 3)
   SUBWAY_SHOPS.forEach(([name, color, light], i) => {
-    const x = 4.2 * TILE + i * 3.35 * TILE, width = 3 * TILE, y = floor - 206
+    const x = 4.6 * TILE + i * 3.3 * TILE, width = 3 * TILE, y = floor - 206
     box(c, '#7d766b', x - 5, y - 5, width + 10, 211)
     box(c, light, x, y + 46, width, 160)
     box(c, color, x, y, width, 50)
@@ -175,16 +196,12 @@ const drawSubway: Draw = (c, w, h) => {
     box(c, YELLOW, col * TILE - 126, top + 18, 252, 44, 5)
     label(c, text, ink, col * TILE, top + 40)
   }
-  // 入ってきた階段と A6a 出口
-  for (const [x, text] of [[SUBWAY.enter - SUBWAY.from, ''], [SUBWAY.exit - SUBWAY.from, 'A6a']] as const) {
-    const left = x * TILE - 66
-    box(c, '#8d94ab', left - 8, floor - 196, 148, 196)
-    box(c, '#20263f', left, floor - 188, 132, 188)
-    for (let i = 0; i < 7; i++) box(c, ['#8d94ab', '#7f869d', '#717890', '#646a82', '#565c74', '#494e66', '#3c4158'][i], left, floor - 20 - i * 20, 132, 14)
-    if (!text) continue
-    box(c, YELLOW, left - 8, floor - 250, 148, 52, 5)
-    label(c, `${text} ↑`, INK, x * TILE, floor - 224)
-  }
+  const x = (SUBWAY.exit - SUBWAY.from) * TILE, left = x - 66
+  box(c, '#8d94ab', left - 8, floor - 196, 148, 196)
+  box(c, '#20263f', left, floor - 188, 132, 188)
+  for (let i = 0; i < 7; i++) box(c, ['#8d94ab', '#7f869d', '#717890', '#646a82', '#565c74', '#494e66', '#3c4158'][i], left, floor - 20 - i * 20, 132, 14)
+  box(c, YELLOW, left - 8, floor - 250, 148, 52, 5)
+  label(c, 'A6a ↑', INK, x, floor - 224)
 }
 
 // ---- 渋谷駅前 ----
@@ -559,9 +576,14 @@ export class Scenery {
       this.place('cone', to + 1.15, GROUND_Y, -2)
     }
 
-    make(scene, 'subway-in', 150, 190, drawStairs(true))
-    make(scene, 'subway-out', 150, 190, drawStairs(false))
-    scene.add.image(SUBWAY.enter * TILE, GROUND_Y, 'subway-in').setOrigin(0.5, 1).setScale(DOT).setDepth(-2)
+    make(scene, 'pipe', TILE * 2, TILE * 2, drawPipe(false))
+    make(scene, 'pipe-down', TILE * 2, 110, drawPipe(true))
+    make(scene, 'pipe-sign', 156, 106, drawPipeSign)
+    make(scene, 'subway-out', 150, 190, drawStairs)
+    this.place('pipe', SUBWAY.pipe, GROUND_Y, 1)
+    scene.add.image(SUBWAY.arrive * TILE, (SUBWAY.ceilingRow + 1) * TILE, 'pipe-down').setOrigin(0.5, 0).setScale(DOT).setDepth(8)
+    const sign = scene.add.image((SUBWAY.pipe + 1) * TILE, 262, 'pipe-sign').setScale(DOT).setDepth(3)
+    scene.tweens.add({ targets: sign, y: sign.y + 14, duration: 420, yoyo: true, repeat: -1 })
     scene.add.image(SUBWAY.exit * TILE, GROUND_Y, 'subway-out').setOrigin(0.5, 1).setScale(DOT).setDepth(-2)
     make(scene, 'subway', (SUBWAY.to - SUBWAY.from + 1) * TILE, VIEW_H, drawSubway, {})
     this.place('subway', SUBWAY.from, VIEW_H * 2, -4)

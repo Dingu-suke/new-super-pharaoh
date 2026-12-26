@@ -208,6 +208,7 @@ tr.me { background: var(--orange); color: var(--ink); }
   .stick { position: fixed; display: flex; gap: 20px; transform: translate(-50%, -50%); font-size: 32px; line-height: 1; color: #ffffff80; pointer-events: none; }
   .stick .on { color: var(--yellow); }
   .touch .throw { position: absolute; right: max(20px, env(safe-area-inset-right)); top: 38%; min-width: 96px; min-height: 72px; background: #33a9f5; color: var(--ink); touch-action: none; }
+  .touch .enter { background: #4fd06a; }
 
   /* 縦持ち: 上にゲーム、下の広い余白を操作に使用 */
   @media (orientation: portrait) {

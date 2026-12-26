@@ -29,10 +29,10 @@ export const SIGNAL = { redMs: 4500, greenMs: 3500 }
 export const PHOTO_COL = 38
 
 /**
- * シブチカ。駅前の階段から入り、交差点の下を抜けて A6a 出口へ出る近道。
- * 地上と同じ列の、ROWS 行ぶん下に配置。
+ * シブチカ。駅前のドカンに乗って下を押すと入り、交差点の下を抜けて A6a 出口へ出る近道。
+ * 地上と同じ列の、ROWS 行ぶん下に配置。pipe はドカンの左端の列(幅2・高さ2)。
  */
-export const SUBWAY = { name: 'シブチカ', from: 25, to: 53, enter: 26.4, exit: 51.2, groundRow: ROWS + GROUND_ROW, ceilingRow: ROWS + 3 }
+export const SUBWAY = { name: 'シブチカ', from: 25, to: 53, pipe: 25, arrive: 27.6, exit: 51.2, groundRow: ROWS + GROUND_ROW, ceilingRow: ROWS + 3 }
 
 /** ハチ公像。前で待つと小ネタ成立 */
 export const HACHI_COL = 7
@@ -40,7 +40,7 @@ export const HACHI_WAIT_MS = 3000
 
 /** 工事中の穴 [開始列, 終了列] */
 export const GAPS: [number, number][] = [
-  [22, 23], [70, 72], [98, 100], [125, 127], [148, 149],
+  [20, 21], [70, 72], [98, 100], [125, 127], [148, 149],
 ]
 
 export type PlatformKind = 'shelter' | 'sign' | 'scaffold' | 'awning' | 'shelf'
@@ -80,7 +80,7 @@ const on = (kind: EnemyKind, row: number, cols: number[]) => cols.map((col) => (
 /** row は敵が立つ床の行。カラスだけは飛ぶ高さ */
 export const ENEMIES: { kind: EnemyKind; row: number; col: number }[] = [
   ...on('bug', GROUND_ROW, [
-    15, 18, 60, 67, 80, 82, 90, 95, 108, 111, 113, 121, 135, 137, 156, 159, 169,
+    11, 14, 59, 62, 80, 82, 87, 90, 108, 111, 113, 118, 135, 137, 156, 159, 169,
   ]),
   ...on('bug', 7, [107]),
   ...on('bug', 4, [65, 83, 112, 122, 140]),
@@ -111,7 +111,7 @@ export const SOFT = { col: 144.5, buyMs: 900, gainMs: 5000 }
 
 /** 街に散らばった文字。全部集めるとボーナス */
 export const LETTERS = [
-  { char: 'R', col: 23, row: 5 },
+  { char: 'R', col: 21, row: 5 },
   { char: 'U', col: 36, row: 2 },
   { char: 'N', col: 66, row: 2 },
   { char: 'T', col: 99, row: 8 },
@@ -126,7 +126,7 @@ export const BOARD_STOMPS = 12
 export const SECRETS = 2
 
 /** 落下時の復帰位置 */
-export const CHECKPOINTS = [2, 20, 26, 52, 67, 75, 96, 103, 123, 130, 146, 152]
+export const CHECKPOINTS = [2, 18, 23, 52, 67, 75, 96, 103, 123, 130, 146, 152]
 
 export const isGap = (col: number) => GAPS.some(([from, to]) => col >= from && col <= to)
 

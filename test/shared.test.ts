@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  CHECKPOINTS, COINS, CROSSING, ENEMIES, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, ROWS, SUBWAY, isGap, signalAt,
+  CHECKPOINTS, COINS, CROSSING, ENEMIES, GAPS, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, ROWS, SUBWAY, isGap, signalAt,
 } from '../src/shared/level.ts'
 import { emptyStats, parseKi, parseName, parseStats, playedMs, scoreOf } from '../src/shared/score.ts'
 
@@ -69,8 +69,10 @@ test('文字は6つで RUNTEQ、信号は赤から始まり赤→青→赤', () 
 })
 
 test('シブチカは交差点の手前から入り、渡った先に出る', () => {
-  assert.ok(SUBWAY.enter < CROSSING.from && SUBWAY.exit > CROSSING.to + 1)
-  for (const col of [SUBWAY.enter, SUBWAY.exit].map(Math.floor)) assert.ok(!isGap(col) && col > SUBWAY.from && col < SUBWAY.to)
+  assert.ok(SUBWAY.pipe + 2 < CROSSING.from && SUBWAY.exit > CROSSING.to + 1)
+  // ドカンの手前に、着地と踏み切りの場所がある
+  for (const col of [-2, -1, 0, 1].map((d) => SUBWAY.pipe + d)) assert.ok(!isGap(col))
+  assert.ok(!CHECKPOINTS.includes(SUBWAY.pipe) && !CHECKPOINTS.includes(SUBWAY.pipe + 1))
   for (const c of COINS.filter((c) => c.row >= ROWS)) {
     assert.ok(c.col > SUBWAY.from && c.col < SUBWAY.to && c.row > SUBWAY.ceilingRow && c.row < SUBWAY.groundRow, JSON.stringify(c))
   }
@@ -79,4 +81,10 @@ test('シブチカは交差点の手前から入り、渡った先に出る', ()
 test('カラスは、地上からのジャンプで届かない上空を飛ぶ', () => {
   // ジャンプの頂点で、頭の位置は地面からおよそ 5.6 タイル
   for (const { row } of ENEMIES.filter((e) => e.kind === 'crow')) assert.ok(GROUND_ROW - row > 6.5, `${row}`)
+})
+
+test('穴の手前には、踏み切りの邪魔をする敵がいない', () => {
+  for (const e of ENEMIES.filter((e) => e.row === GROUND_ROW)) {
+    for (let d = 1; d <= 5; d++) assert.ok(!GAPS.some(([from]) => from === e.col + d), JSON.stringify(e))
+  }
 })

@@ -37,6 +37,7 @@ function tone(type: OscillatorType, from: number, to: number, at: number, length
 
 type Note = [from: number, to: number, start: number, length: number]
 const SOUNDS = {
+  pipe: { type: 'square', notes: [[420, 160, 0, 0.11], [420, 160, 0.13, 0.11], [420, 160, 0.26, 0.13]] },
   gate: { type: 'square', notes: [[1760, 1760, 0, 0.07], [1760, 1760, 0.1, 0.09]] },
   jump: { type: 'square', notes: [[260, 620, 0, 0.14]] },
   bounce: { type: 'square', notes: [[200, 900, 0, 0.22]] },

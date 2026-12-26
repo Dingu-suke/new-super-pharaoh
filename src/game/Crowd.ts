@@ -22,7 +22,7 @@ export class Crowd {
     for (let i = 0; i < COUNT; i++) {
       const atRight = i % 2 === 1
       const row = Math.floor(i / 2)
-      const homes: [number, number] = [LEFT_KERB - row * 13, RIGHT_KERB + row * 13]
+      const homes: [number, number] = [LEFT_KERB - row * 7, RIGHT_KERB + row * 13]
       const front = i % 5 === 0
       const image = scene.add.image(homes[atRight ? 1 : 0], GROUND_Y + (front ? 8 : 0), 'ped0-0').setOrigin(0.5, 1).setScale(DOT).setDepth(-1)
       this.members.push({ image, look: i % PEDESTRIANS.length, front, speed: 200 + ((i * 37) % 90), atRight, homes })
