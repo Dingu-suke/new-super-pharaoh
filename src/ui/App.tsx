@@ -7,7 +7,7 @@ import { Ranking } from './Ranking.tsx'
 import { GameOver, Result, Title } from './Screens.tsx'
 
 type Screen =
-  | { name: 'title' | 'playing' | 'gameover' | 'ranking' }
+  | { name: 'title' | 'playing' | 'guide' | 'gameover' | 'ranking' }
   | { name: 'result'; stats: Stats }
 
 export function App() {
@@ -19,6 +19,10 @@ export function App() {
     setPlayId(startPlay())
     setScreen({ name: 'playing' })
   }
+  const guide = () => {
+    unlockSound()
+    setScreen({ name: 'guide' })
+  }
   const toTitle = () => setScreen({ name: 'title' })
   const toRanking = () => setScreen({ name: 'ranking' })
   const onClear = useCallback((stats: Stats) => setScreen({ name: 'result', stats }), [])
@@ -26,9 +30,11 @@ export function App() {
 
   switch (screen.name) {
     case 'title':
-      return <Title onStart={start} onRanking={toRanking} />
+      return <Title onStart={start} onGuide={guide} onRanking={toRanking} />
     case 'playing':
-      return <GameScreen onClear={onClear} onGameOver={onGameOver} onQuit={toTitle} />
+      return <GameScreen key="game" mode="game" onClear={onClear} onGameOver={onGameOver} onQuit={toTitle} />
+    case 'guide':
+      return <GameScreen key="guide" mode="guide" onClear={onClear} onGameOver={onGameOver} onQuit={toTitle} />
     case 'gameover':
       return <GameOver onRetry={start} onTitle={toTitle} />
     case 'result':

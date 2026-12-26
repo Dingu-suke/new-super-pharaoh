@@ -5,7 +5,7 @@ import { KI_MAX, NAME_MAX, parseKi, parseName, scoreOf, type Standing, type Stat
 import { Pyramid } from './Ranking.tsx'
 import { ShareBeforeRegister } from './ShareLink.tsx'
 
-export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: () => void }) {
+export function Title({ onStart, onGuide, onRanking }: { onStart: () => void; onGuide: () => void; onRanking: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const draw = () => { if (canvas.current) void drawTitle(canvas.current) }
@@ -21,6 +21,7 @@ export function Title({ onStart, onRanking }: { onStart: () => void; onRanking: 
         <p>渋谷の街がVimに乗っ取られた。<br />宇田川町のビルへ向かい、<span>VS Codeでひさじゅを倒せ。</span></p>
         <div className="buttons">
           <button className="primary" onClick={onStart}>はじめる</button>
+          <button onClick={onGuide}>操作ガイド</button>
           <button onClick={onRanking}>ランキング</button>
         </div>
         <dl className="keys">

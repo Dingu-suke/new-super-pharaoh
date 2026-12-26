@@ -11,7 +11,7 @@ const DIVE_SWIPE = 38
  * ボタンを狙わなくてよい操作。
  * 画面の左側: なぞった方向へ移動 / 右側: タップでジャンプ、下へはらうと急降下
  */
-export function TouchLayer({ canThrow, discarding, onPipe }: { canThrow: boolean; discarding: boolean; onPipe: boolean }) {
+export function TouchLayer({ canThrow, discarding, onPipe, guides }: { canThrow: boolean; discarding: boolean; onPipe: boolean; guides: boolean }) {
   const stick = useRef<{ id: number; origin: number } | null>(null)
   const jump = useRef<{ id: number; y: number } | null>(null)
   const [knob, setKnob] = useState<{ x: number; y: number; dir: number } | null>(null)
@@ -61,8 +61,8 @@ export function TouchLayer({ canThrow, discarding, onPipe }: { canThrow: boolean
   return (
     <div className="touch">
       <div className="zone" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}>
-        {!used.move && <p className="guide left">◀ なぞって移動 ▶</p>}
-        {!used.jump && <p className="guide right">タップでジャンプ<br />下へはらって急降下</p>}
+        {guides && !used.move && <p className="guide left">◀ なぞって移動 ▶</p>}
+        {guides && !used.jump && <p className="guide right">タップでジャンプ<br />下へはらって急降下</p>}
         {knob && (
           <div className="stick" style={{ left: knob.x, top: knob.y }}>
             <span className={knob.dir < 0 ? 'on' : ''}>◀</span><span className={knob.dir > 0 ? 'on' : ''}>▶</span>
