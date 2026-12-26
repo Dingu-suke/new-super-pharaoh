@@ -103,45 +103,44 @@ function snare(at: number, volume: number) {
   source.start(at)
 }
 
-/** 8分音符1つぶんを鳴らす */
+/** 16分音符1つぶんを鳴らす。伴奏は8分音符ごと */
 function playStep(song: Song, step: number, at: number, length: number) {
-  const beat = step % 8
-  const { chords, melody } = song.bars[Math.floor(step / 8) % song.bars.length]
-  const chord = CHORDS[chords[Math.floor((beat / 8) * chords.length)]]
+  const slot = step % 16
+  const { chords, melody } = song.bars[Math.floor(step / 16) % song.bars.length]
   const { muffled } = song
 
-  if (song.bass.includes(beat)) tone('triangle', hz(chord.root), hz(chord.root), at, length * (muffled ? 1.8 : 0.9), 0.11)
-  if (!muffled) {
-    const note = chord.notes[beat % chord.notes.length]
-    tone('triangle', hz(note), hz(note), at, length, 0.03)
-  }
-
-  const note = melody[beat]
-  if (note) {
-    // 次の音まで伸ばす。長くても8分音符3つぶん
+  const note = melody[slot]
+  if (note > 0) {
     let hold = 1
-    while (hold < 3 && beat + hold < 8 && !melody[beat + hold]) hold++
-    // 同じ音が続くときは短く切る。「テッ・ク」の詰まる感じになる
-    const cut = melody[beat + 1] === note ? 0.55 : 0.95
-    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * cut, muffled ? 0.06 : 0.02)
+    while (hold < 6 && melody[slot + hold] === 0) hold++
+    tone(muffled ? 'triangle' : 'square', hz(note), hz(note), at, length * hold * 0.95, muffled ? 0.06 : 0.02)
   }
 
+  if (slot % 2 === 1) return
+  const beat = slot / 2
+  const chord = CHORDS[chords[Math.floor((beat / 8) * chords.length)]]
+  if (song.bass.includes(beat)) tone('triangle', hz(chord.root), hz(chord.root), at, length * (muffled ? 3.6 : 1.8), 0.11)
   if (beat % 4 === 0) tone('triangle', 150, 45, at, 0.09, muffled ? 0.07 : 0.12)
   if (muffled) return
+  const arpeggio = hz(chord.notes[beat % chord.notes.length])
+  tone('triangle', arpeggio, arpeggio, at, length * 2, 0.03)
   if (beat % 4 === 2) snare(at, 0.025)
   tone('square', 5200, 300, at, 0.025, 0.008)
 }
+
+/** 曲の最後の音は、頭の「ラタッタン」の直前に入る「タ」。そこから始める */
+const firstStep = (song: Song) => song.bars.length * 16 - 1
 
 /** 止める関数と、場面に合わせて曲を変える関数を返す。rush は速さの倍率で、同じ曲なら続きから速くなる */
 export function startMusic() {
   let song: Song = SONGS.street
   let speed = 1
-  let step = 0
+  let step = firstStep(song)
   let next = 0
   const timer = setInterval(() => {
     if (!ctx || document.hidden || ctx.state !== 'running') return
     if (next < ctx.currentTime) next = ctx.currentTime + 0.05
-    const length = 30 / song.tempo / speed
+    const length = 15 / song.tempo / speed
     while (next < ctx.currentTime + 0.2) {
       playStep(song, step++, next, length)
       next += length
@@ -153,7 +152,7 @@ export function startMusic() {
       speed = rush
       if (song === SONGS[name]) return
       song = SONGS[name]
-      step = 0
+      step = firstStep(song)
     },
   }
 }
