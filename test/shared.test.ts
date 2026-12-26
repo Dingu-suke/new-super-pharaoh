@@ -4,6 +4,7 @@ import {
   CHECKPOINTS, COINS, CROSSING, ENEMIES, GAPS, GROUND_ROW, LETTERS, OBSTACLES, PLATFORMS, ROWS, SUBWAY, isGap, signalAt,
 } from '../src/shared/level.ts'
 import { emptyStats, parseKi, parseName, parseStats, playedMs, scoreOf } from '../src/shared/score.ts'
+import { shareUrl } from '../src/shared/standing.ts'
 
 const base = { ...emptyStats(), remainingMs: 40_560 }
 const combos = [5, 2, 1, 0, 0, 0, 0, 0]
@@ -87,4 +88,13 @@ test('穴の手前には、踏み切りの邪魔をする敵がいない', () =>
   for (const e of ENEMIES.filter((e) => e.row === GROUND_ROW)) {
     for (let d = 1; d <= 5; d++) assert.ok(!GAPS.some(([from]) => from === e.col + d), JSON.stringify(e))
   }
+})
+
+test('X のシェア文には、スコアと順位と公開先が入る', () => {
+  const textOf = (...args: Parameters<typeof shareUrl>) => new URL(shareUrl(...args)).searchParams
+  const params = textOf(5411, { rank: 10, total: 43 }, 'https://example.com')
+  assert.match(params.get('text')!, /スコア 5,411\n上位 24%\(43人中 10位\)/)
+  assert.equal(params.get('url'), 'https://example.com')
+  assert.match(textOf(5411, { rank: 1, total: 1 }, 'https://example.com').get('text')!, /1人中 1位/)
+  assert.doesNotMatch(textOf(5411, null, 'https://example.com').get('text')!, /位/)
 })

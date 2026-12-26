@@ -109,4 +109,5 @@ export function parseKi(input: unknown): number | null | undefined {
 }
 
 export type RankingRow = { id: number; rank: number; name: string; ki: number | null; score: number; hits: number }
-export type Standing = { id: number; rank: number; total: number; score: number }
+/** id は登録済みの記録だけにある */
+export type Standing = { id?: number; rank: number; total: number; score: number }

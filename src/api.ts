@@ -34,6 +34,9 @@ const ENTRY_KEY = 'entryId'
 export const fetchRanking = () =>
   request<{ scores: RankingRow[]; me: Standing | null }>(`/api/scores?me=${localStorage.getItem(ENTRY_KEY) ?? ''}`)
 
+/** 登録した場合の順位 */
+export const fetchStanding = (score: number) => request<Standing>(`/api/standing?score=${score}`)
+
 export async function submitScore(input: { playId: string; name: string; ki: number | null; stats: Stats }) {
   const { id } = await request<{ id: number }>('/api/scores', input)
   localStorage.setItem(ENTRY_KEY, String(id))

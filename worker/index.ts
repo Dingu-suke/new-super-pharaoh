@@ -34,6 +34,16 @@ app.get('/api/scores', async (c) => {
   return c.json({ scores: results, me })
 })
 
+/** 登録する前に、登録した場合の順位を返す。total は自分を含む人数 */
+app.get('/api/standing', async (c) => {
+  const score = Number(c.req.query('score') || NaN)
+  if (!Number.isSafeInteger(score) || score < 0) return c.json({ error: 'スコアが正しくない' }, 400)
+  const standing = await c.env.DB.prepare(
+    `SELECT ? AS score, (SELECT COUNT(*) FROM scores WHERE score > ?) + 1 AS rank, (SELECT COUNT(*) FROM scores) + 1 AS total`,
+  ).bind(score, score).first<Standing>()
+  return c.json(standing)
+})
+
 app.post('/api/scores', async (c) => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => null)
   const name = parseName(body?.name)
